@@ -1,0 +1,130 @@
+# Tests every change, and builds the downloads. A tag such as v0.1.0 also makes a release out of them.
+name: build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  BLOOD_VERSION: 0.0.22
+  # Any 64-bit processor. The default needs one from 2013 or later, and is less than a tenth faster.
+  BLOOD_CPU: generic
+
+jobs:
+  build:
+    name: build ${{ matrix.name }}
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # musl puts the C library into the program, so it runs on every Linux.
+          - { name: linux-x64, on: ubuntu-24.04, target: x86_64-unknown-linux-musl, test: true }
+          - { name: linux-arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, test: true }
+          - { name: macos-arm64, on: macos-15, target: "", test: true }
+          - { name: macos-x64, on: macos-15, target: macos-x64, test: false }
+    steps:
+      - uses: actions/checkout@v7
+      - name: A tag has to fit the version in package.blood
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          grep -q "version: \"${GITHUB_REF_NAME#v}\"" package.blood
+      - name: Install Blood
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh -o "$RUNNER_TEMP/install-blood.sh"
+          sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - name: Install musl
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q musl-dev
+      - run: tools/build.sh ${{ matrix.target }}
+      - name: The packed styles, kits and guide have to be committed
+        run: git diff --exit-code
+      - if: matrix.test
+        run: blood test
+      - run: tools/pack.sh ${{ matrix.name }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: platelet-${{ matrix.name }}
+          path: dist/*.tar.gz
+          if-no-files-found: error
+
+  # Installs each download like a user does, on a machine without Blood, and draws with it.
+  try:
+    name: try ${{ matrix.name }} on ${{ matrix.on }}
+    needs: build
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x64, on: ubuntu-22.04 }
+          - { name: linux-arm64, on: ubuntu-22.04-arm }
+          - { name: macos-arm64, on: macos-15 }
+          - { name: macos-x64, on: macos-15-intel }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: platelet-${{ matrix.name }}
+          path: dist
+      - name: Install
+        run: |
+          (cd dist && shasum -a 256 *.tar.gz > SHA256SUMS)
+          PLATELET_FROM="file://$PWD/dist" sh install.sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: platelet check examples/*.platelet
+      - name: Draw
+        run: |
+          for f in examples/*.platelet; do platelet export "$f" --to png --out "drawn/$(basename "$f" .platelet)"; done
+          find drawn -name '*.png' | LC_ALL=C sort | xargs shasum -a 256 > pixels.txt
+          wc -l pixels.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pixels-${{ matrix.name }}
+          path: pixels.txt
+
+  same:
+    name: the same pixels on every system
+    needs: try
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pixels-*
+      - run: |
+          for d in pixels-*; do echo "$d"; diff pixels-linux-x64/pixels.txt "$d/pixels.txt" || bad=1; done
+          exit "${bad:-0}"
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: same
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: platelet-*
+          path: dist
+          merge-multiple: true
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum *.tar.gz > SHA256SUMS
+          cat SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "platelet ${GITHUB_REF_NAME#v}" --generate-notes *.tar.gz SHA256SUMS
