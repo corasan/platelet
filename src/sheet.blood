@@ -39,7 +39,7 @@ pub const ALARM: u32 = 16733525     // #ff5555
 pub fn Style.ground_color(s: Style, step: f32, shaded: bool) -> u32 {
     if s.finish != .Relight { return s.color(s.ground, if shaded { step - 1.0 } else { step }) }
     let c = s.blend(s.ground, step)
-    let sun = if shaded { 0.0 } else { s.sun.unit().z * 1.35 }
+    let sun = if shaded { 0.0 } else { s.sun.unit().z * SUN_POWER }
     s.nearest(pack(
         from_linear((c.x * 1.62 * sun + c.x * 0.56) * 0.8),
         from_linear((c.y * 1.50 * sun + c.y * 0.66) * 0.8),

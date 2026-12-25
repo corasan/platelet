@@ -172,7 +172,7 @@ pub fn word_gap(a: str, b: str) -> u64 {
     row[n]
 }
 
-/// ", did you mean 'width'?" when one of the known words is close.
+/// " (did you mean 'width'?)" when one of the known words is close.
 pub fn near_word(word: str, known: [str]) -> str {
     let best: u64 = 3
     let pick = ""
@@ -183,7 +183,7 @@ pub fn near_word(word: str, known: [str]) -> str {
             pick = k.clone()
         }
     }
-    if pick.is_empty() { "" } else { ", did you mean '$pick'?" }
+    if pick.is_empty() { "" } else { " (did you mean '$pick'?)" }
 }
 
 pub fn fmt1(x: f64) -> str {

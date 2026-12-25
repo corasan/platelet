@@ -1,0 +1,623 @@
+/// Writes what a game loads: sheets, light data, and scenes for Godot.
+namespace sprig
+
+/// One finished sprite without its empty border.
+struct Cut { name: str, w: u32, h: u32, ax: i32, ay: i32, color: Vec<u32>, data: Vec<u32> }
+
+struct Place { x: u32, y: u32 }
+
+fn trim(name: str, w: u32, h: u32, ax: i32, ay: i32, color: [u32], data: [u32]) -> Option<Cut> {
+    let x0 = w
+    let y0 = h
+    let x1: u32 = 0
+    let y1: u32 = 0
+    for i in 0..color.len() {
+        if color[i] == 0 { continue }
+        let x = i.to_u32() % w
+        let y = i.to_u32() / w
+        x0 = std.num.min(x0, x)
+        x1 = std.num.max(x1, x + 1)
+        y0 = std.num.min(y0, y)
+        y1 = std.num.max(y1, y + 1)
+    }
+    if x1 == 0 { return .None }
+    let c = Cut { name: name.clone(), w: x1 - x0, h: y1 - y0, ax: ax - x0.to_i32(), ay: ay - y0.to_i32(), color: [], data: [] }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            c.color.push(color[(y * w + x).to_u64()])
+            c.data.push(data[(y * w + x).to_u64()])
+        }
+    }
+    .Some(move c)
+}
+
+/// Shelf packing: the tallest first, from left to right, one clear pixel between them.
+fn lay_out(cuts: [Cut], wide: u32) -> (Vec<Place>, u32, u32) {
+    let order: Vec<u64> = [i for i in 0..cuts.len()]
+    order.sort_by() { a, b => if cuts[a].h != cuts[b].h { cuts[b].h.cmp(cuts[a].h) } else { a.cmp(b) } }
+    let area: u64 = 0
+    let least: u32 = 1
+    for c in cuts { area += (c.w + 1).to_u64() * (c.h + 1).to_u64(); least = std.num.max(least, c.w) }
+    // A sheet that is about square, unless the game wants a fixed width.
+    let width = if wide > 0 { wide } else { std.num.max(least, (area.to_f64().sqrt() * 1.1).ceil().to_u32()) }
+    let out: Vec<Place> = [Place { x: 0, y: 0 } for _ in 0..cuts.len()]
+    let x: u32 = 0
+    let y: u32 = 0
+    let row: u32 = 0
+    for i in order {
+        if x > 0 && x + cuts[i].w > width { x = 0; y += row + 1; row = 0 }
+        out[i] = Place { x, y }
+        x += cuts[i].w + 1
+        row = std.num.max(row, cuts[i].h)
+    }
+    (move out, width, y + row)
+}
+
+fn sheets_of(cuts: [Cut], places: [Place], w: u32, h: u32) -> (Vec<u32>, Vec<u32>) {
+    let color: Vec<u32> = Vec.filled((w * h).to_u64(), 0)
+    let data: Vec<u32> = Vec.filled((w * h).to_u64(), 0)
+    for i in 0..cuts.len() {
+        let c: view Cut = cuts[i]
+        for y in 0..c.h {
+            for x in 0..c.w {
+                let to = ((places[i].y + y) * w + places[i].x + x).to_u64()
+                color[to] = c.color[(y * c.w + x).to_u64()]
+                data[to] = c.data[(y * c.w + x).to_u64()]
+            }
+        }
+    }
+    (move color, move data)
+}
+
+@inline
+fn byte(v: f32) -> u32 { clampf(v.round(), 0.0, 255.0).to_u32() }
+
+/// The normal map that Godot's 2D lights read: right, up and toward the viewer.
+fn Done.normals(d: Done) -> Vec<u32> {
+    let cam = d.scene.style.camera()
+    [if p.flags & HIT == 0 { 0u32 } else {
+        // Lines and hand pixels have no side of their own, so they look at the viewer.
+        let n = if p.flags & (HAND | RIM) != 0 { cam.toward } else { p.n }
+        4278190080 | byte(n.dot(cam.right) * 127.0 + 128.0) << 16 | byte(n.dot(cam.up) * 127.0 + 128.0) << 8 | byte(n.dot(cam.toward).max(0.0) * 127.0 + 128.0)
+    } for p in d.shot.frame.px]
+}
+
+/// The light data of an atlas: normal, height over the ground, and how the light treats the pixel.
+fn Done.lantern_data(d: Done) -> Vec<u32> {
+    let cam = d.scene.style.camera()
+    let inked = d.scene.style.finish == .Inked
+    let flat = cam.toward.add(cam.up.mul(0.5)).unit()
+    [if p.flags & HIT == 0 { 0u32 } else {
+        let n = if inked || p.flags & (HAND | RIM) != 0 { flat } else { p.n }
+        let kind: u32 = if p.flags & GLOW != 0 { 128 } else if inked || p.flags & HAND != 0 { 224 } else { 255 }
+        kind << 24 | byte(n.dot(cam.right) * 127.0 + 128.0) << 16 | byte(n.dot(cam.up) * 127.0 + 128.0) << 8 | byte(p.p.z.max(0.0) / d.scene.style.max_height * 255.0)
+    } for p in d.shot.frame.px]
+}
+
+fn Shade.cut(s: Shade, name: str) -> Option<Cut> {
+    if s.w == 0 { return .None }
+    let img: Vec<u32> = [if b { 4294967295u32 } else { 0 } for b in s.on]
+    trim(name, s.w, s.h, s.ax, s.ay, img, img)
+}
+
+struct Entry { pose: str, frame: u32, dir: u32, layer: u32, body: Option<u64>, shadow: Option<u64> }
+
+/// Every picture of an asset: poses, frames, sides and layers.
+struct Reel { name: str, plan: Scene, cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Vec<Mark>> }
+
+fn every_take(plan: Scene, o: Options) -> Vec<Take> {
+    let takes: Vec<Take> = []
+    let sides = plan.sides()
+    let poses: Vec<(str, u32)> = []
+    for p in plan.poses { if o.pose.is_empty() || o.pose == p.name { poses.push((p.name.clone(), p.frames)) } }
+    if poses.len() == 0 { poses.push(("", 1)) }
+    for p in poses {
+        let (pose, frames) = p
+        for d in sides { for f in 0..frames { takes.push(take(0, o, pose, f, d)) } }
+    }
+    takes
+}
+
+/// An atlas counts its sides from the lower right, clockwise.
+fn lantern_side(dir: u32) -> u32 { (dir + 1) % 8 }
+
+fn film(path: str, o: Options, lantern: bool) -> Reel needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let files: Vec<Loaded> = [load(path)?]
+    let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    let name = base_name(path)
+    let takes = every_take(plan, o)
+    let layers = plan.layers.len().to_u32()
+    let many = plan.views > 1
+    let results = std.tasks.par_map_dynamic(takes, 1) { t => try film_one(files[0].code, t, name, layers, many, lantern) }
+    let reel = Reel { name: name.clone(), plan: move plan, cuts: [], entries: [], marks: [] }
+    for r in move results {
+        match move r {
+            .Err(e) => fail e,
+            .Ok(got) => {
+                let Shots { cuts, entries, marks } = move got
+                let base = reel.cuts.len()
+                for c in move cuts { reel.cuts.push(move c) }
+                for e in move entries {
+                    if e.body is .Some(i) { e.body = .Some(i + base) }
+                    if e.shadow is .Some(i) { e.shadow = .Some(i + base) }
+                    reel.entries.push(move e)
+                }
+                reel.marks.push(move marks)
+            }
+        }
+    }
+    reel
+}
+
+struct Shots { cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Mark> }
+
+fn film_one(c: Code, t: Take, name: str, layers: u32, many: bool, lantern: bool) -> Shots fails { Oops } {
+    let out = Shots { cuts: [], entries: [], marks: [] }
+    let tail = if t.pose.is_empty() { "" } else { "_${t.pose}_${t.frame}" }
+    let side = if !many { "" } else if lantern { "_${lantern_side(t.dir)}" } else { "_${DIRS[t.dir.to_u64()]}" }
+    let body: Option<Old> = .None
+    for layer in 0..layers {
+        // What a layer adds: the pixels that are different once it is there. Drawn over the body
+        // they give the whole picture, with the right lines and without anything that is hidden.
+        let d = one_shot(c, t, 1 | 1u32 << layer)?
+        let data = if lantern { d.lantern_data() } else { d.normals() }
+        let color = d.shot.argb.clone()
+        if body is .Some(old) {
+            for i in 0..color.len() {
+                let x = (i.to_u32() % d.shot.frame.w).to_i32() - d.shot.frame.ax
+                let y = (i.to_u32() / d.shot.frame.w).to_i32() - d.shot.frame.ay
+                if color[i] == old.at(x, y) { color[i] = 0 }
+            }
+        }
+        let label = if layer == 0 { "$name$tail$side" } else { "${d.scene.layers[layer.to_u64()]}_$name$tail$side" }
+        let e = Entry { pose: t.pose.clone(), frame: t.frame, dir: t.dir, layer, body: .None, shadow: .None }
+        if trim(label, d.shot.frame.w, d.shot.frame.h, d.shot.frame.ax, d.shot.frame.ay, color, data) is .Some(cut) {
+            e.body = .Some(out.cuts.len())
+            out.cuts.push(move cut)
+        }
+        if layer == 0 {
+            if d.shot.shade.cut("shadow_$label") is .Some(cut) {
+                e.shadow = .Some(out.cuts.len())
+                out.cuts.push(move cut)
+            }
+            if layers > 1 { body = .Some(d.shot.keep("")) }
+            for m in d.scene.marks { out.marks.push(Mark { name: m.name.clone(), at: m.at, raw: m.raw, foot: m.foot }) }
+        }
+        out.entries.push(move e)
+    }
+    out
+}
+
+const TARGETS: str = "godot atlas relight png"
+
+pub fn export(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if o.files.len() == 0 { fail wrong("which file? Write: sprig export chest.sprig --to godot --out game/art") }
+    let to = if o.to.is_empty() { "godot" } else { o.to.clone() }
+    let out = if o.out.is_empty() { "export" } else if o.out.ends_with("/") { o.out[0..o.out.len() - 1].clone() } else { o.out.clone() }
+    let from = std.perf.now_ns()
+    let text = ""
+    match to {
+        "atlas" => text = export_atlas(o, out)?,
+        "godot" => { for f in o.files { text.push(export_godot(film(f, o, false)?, out)?) } }
+        "png" => { for f in o.files { text.push(export_png(film(f, o, false)?, out)?) } }
+        "relight" => { for f in o.files { text.push(export_relight(f, o, out)?) } }
+        _ => fail wrong("I can't export to '$to'${near_word(to, TARGETS.split(" "))}. Choose from: $TARGETS"),
+    }
+    text.push("done in ${ms_since(from)} ms\n")
+    Answer { text: move text, pictures: [] }
+}
+
+fn save_all(files: [(str, Vec<u8>)]) -> u32 needs { std.sys.Fs } fails { Oops } {
+    let n: u32 = 0
+    for f in files {
+        let (path, bytes) = f
+        if save(path, bytes)? { n += 1 }
+    }
+    n
+}
+
+fn say_saved(name: str, sprites: u64, w: u32, h: u32, changed: u32, all: u64, out: str) -> str {
+    "$name: $sprites sprites on a sheet of ${w}x$h, ${if changed == 0 { "every file was up to date" } else { "$changed of $all files changed" }}, in $out\n"
+}
+
+fn Reel.json(r: Reel, places: [Place]) -> str {
+    let t = "{\n\"name\": \"${r.name}\",\n\"style\": \"${r.plan.style.name}\",\n\"sprites\": {\n"
+    for i in 0..r.cuts.len() {
+        let c: view Cut = r.cuts[i]
+        t.push("\"${c.name}\": [${places[i].x}, ${places[i].y}, ${c.w}, ${c.h}, ${c.ax}, ${c.ay}]${if i + 1 < r.cuts.len() { "," } else { "" }}\n")
+    }
+    t.push("},\n\"poses\": {")
+    for i in 0..r.plan.poses.len() {
+        let p: view Pose = r.plan.poses[i]
+        t.push("${if i > 0 { ", " } else { "" }}\"${p.name}\": {\"frames\": ${p.frames}, \"fps\": ${fmt1(p.fps.to_f64())}, \"loop\": ${p.loops}}")
+    }
+    t.push("}\n}\n")
+    t
+}
+
+fn export_png(r: Reel, out: str) -> str needs { std.sys.Fs } fails { Oops } {
+    let (places, w, h) = lay_out(r.cuts, 0)
+    let (color, data) = sheets_of(r.cuts, places, w, h)
+    let files: Vec<(str, Vec<u8>)> = [
+        ("$out/${r.name}.png", argb_png(w, h, color)?),
+        ("$out/${r.name}_n.png", argb_png(w, h, data)?),
+        ("$out/${r.name}.json", bytes_of(r.json(places))),
+    ]
+    let n = save_all(files)?
+    say_saved(r.name, r.cuts.len(), w, h, n, files.len(), out)
+}
+
+pub fn bytes_of(text: str) -> Vec<u8> {
+    let b: [u8] = text
+    let out: Vec<u8> = []
+    for c in b { out.push(c) }
+    out
+}
+
+fn is_there(path: str) -> bool needs { std.sys.Fs } { std.sys.Fs.exists(path) catch { _ => false } }
+
+/// The path that Godot uses for a folder: looks upward for project.godot.
+fn res_path(out: str) -> str needs { std.sys.Fs } {
+    let b: [u8] = out
+    let i = b.len()
+    loop {
+        let root = out[0..i].clone()
+        let probe = if root.is_empty() { "project.godot" } else { "$root/project.godot" }
+        if is_there(probe) {
+            let rest = if root.is_empty() { out.clone() } else if i < b.len() { out[i + 1..b.len()].clone() } else { "" }
+            return if rest.is_empty() { "res:/" } else { "res://$rest" }
+        }
+        if i == 0 { break }
+        i -= 1
+        while i > 0 && b[i] != '/' { i -= 1 }
+    }
+    "res://$out"
+}
+
+const FIGURE: str = r##"class_name SprigFigure
+extends Node2D
+## A figure made by sprig. play("walk", "se") shows a pose from one side, on the body, its shadow
+## and every layer of gear at once. face(velocity) picks the side for you.
+
+const SIDES: Array[String] = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
+
+@export var pose := "":
+	set(value):
+		pose = value
+		_show()
+@export var side := "se":
+	set(value):
+		side = value
+		_show()
+
+
+func play(new_pose: String, new_side := side) -> void:
+	if new_pose != pose or new_side != side:
+		side = new_side
+		pose = new_pose
+
+
+## Turns to the way it moves on the screen.
+func face(way: Vector2) -> void:
+	if way.length_squared() > 0.0001:
+		var turn := int(round(Vector2(way.x, way.y * 2.0).angle() / TAU * 8.0))
+		play(pose, SIDES[posmod(turn, 8)])
+
+
+func _ready() -> void:
+	_show()
+
+
+func _show() -> void:
+	for child in get_children():
+		if child is AnimatedSprite2D and child.sprite_frames:
+			var wanted := _find(child, pose, side)
+			child.visible = wanted != ""
+			if wanted != "" and child.animation != wanted:
+				var frame: int = child.frame
+				child.play(wanted)
+				if frame < child.sprite_frames.get_frame_count(wanted):
+					child.frame = frame
+
+
+func _find(child: AnimatedSprite2D, a: String, b: String) -> String:
+	var start := "" if child.name == "Body" else String(child.name).to_lower() + "_"
+	for wanted: String in [start + a + "_" + b, start + a, start + "still_" + b, start + "still"]:
+		if child.sprite_frames.has_animation(wanted):
+			return wanted
+	return ""
+"##
+
+fn sprite_node(node: str, anim: str, more: str, l: i32, u: i32) -> str {
+    "\n[node name=\"$node\" type=\"AnimatedSprite2D\" parent=\".\"]\n${more}sprite_frames = ExtResource(\"2\")\nanimation = &\"$anim\"\nautoplay = \"$anim\"\ncentered = false\noffset = Vector2(${0 - l}, ${0 - u})\n"
+}
+
+fn capital(name: str) -> str {
+    let b: [u8] = name
+    let large = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    if b.len() == 0 || b[0] < 'a' || b[0] > 'z' { return name.clone() }
+    let i = (b[0] - 'a').to_u64()
+    "${large[i..i + 1]}${name[1..name.len()]}"
+}
+
+/// SpriteFrames with a normal map for Godot's own lights, and a scene that stands on its feet.
+fn export_godot(r: Reel, out: str) -> str needs { std.sys.Fs } fails { Oops } {
+    let (places, w, h) = lay_out(r.cuts, 0)
+    let (color, data) = sheets_of(r.cuts, places, w, h)
+    let res = res_path(out)
+    let name = r.name.clone()
+    // One frame size for all, so that the anchor never moves.
+    let l: i32 = 0
+    let u: i32 = 0
+    let rt: i32 = 0
+    let dn: i32 = 0
+    for c in r.cuts {
+        l = std.num.max(l, c.ax)
+        u = std.num.max(u, c.ay)
+        rt = std.num.max(rt, c.w.to_i32() - c.ax)
+        dn = std.num.max(dn, c.h.to_i32() - c.ay)
+    }
+    let t = "[gd_resource type=\"SpriteFrames\" format=3]\n\n[ext_resource type=\"Texture2D\" path=\"$res/$name.png\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"$res/${name}_n.png\" id=\"2\"]\n\n[sub_resource type=\"CanvasTexture\" id=\"sheet\"]\ndiffuse_texture = ExtResource(\"1\")\nnormal_texture = ExtResource(\"2\")\n\n"
+    for i in 0..r.cuts.len() {
+        let c: view Cut = r.cuts[i]
+        t.push("[sub_resource type=\"AtlasTexture\" id=\"s$i\"]\natlas = SubResource(\"sheet\")\nregion = Rect2(${places[i].x}, ${places[i].y}, ${c.w}, ${c.h})\nmargin = Rect2(${l - c.ax}, ${u - c.ay}, ${l + rt - c.w.to_i32()}, ${u + dn - c.h.to_i32()})\nfilter_clip = true\n\n")
+    }
+    t.push("[resource]\nanimations = [")
+    let first = true
+    let shown: Vec<str> = []
+    let sides = r.plan.sides()
+    let poses: Vec<Pose> = []
+    for p in r.plan.poses { poses.push(Pose { name: p.name.clone(), frames: p.frames, fps: p.fps, loops: p.loops }) }
+    if poses.len() == 0 { poses.push(Pose { name: "", frames: 1, fps: 1.0, loops: true }) }
+    for p in poses {
+        for d in sides {
+            let end = if r.plan.views > 1 { "_${DIRS[d.to_u64()]}" } else { "" }
+            let pose = if p.name.is_empty() { "still" } else { p.name.clone() }
+            for layer in 0..r.plan.layers.len().to_u32() + 1 {
+                // The last round is the shadow.
+                let shade = layer == r.plan.layers.len().to_u32()
+                let start = if shade { "shadow_" } else if layer == 0 { "" } else { "${r.plan.layers[layer.to_u64()]}_" }
+                let frames = ""
+                for e in r.entries {
+                    if e.pose != p.name || e.dir != d || e.layer != (if shade { 0 } else { layer }) { continue }
+                    let which = if shade { e.shadow } else { e.body }
+                    if which is .Some(i) { frames.push("${if frames.is_empty() { "" } else { ", " }}{\n\"duration\": 1.0,\n\"texture\": SubResource(\"s$i\")\n}") }
+                }
+                if frames.is_empty() { continue }
+                t.push("${if first { "" } else { ", " }}{\n\"frames\": [$frames],\n\"loop\": ${p.loops},\n\"name\": &\"$start$pose$end\",\n\"speed\": ${fmt1(p.fps.to_f64())}\n}")
+                if first { shown.push("$pose$end") }
+                first = false
+            }
+        }
+    }
+    t.push("]\n")
+    let pose = if poses[0].name.is_empty() { "still" } else { poses[0].name.clone() }
+    let end = if r.plan.views > 1 { "_${DIRS[sides[0].to_u64()]}" } else { "" }
+    let s = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"$res/sprig_figure.gd\" id=\"1\"]\n[ext_resource type=\"SpriteFrames\" path=\"$res/$name.tres\" id=\"2\"]\n\n[node name=\"${capital(name)}\" type=\"Node2D\"]\ntexture_filter = 1\nscript = ExtResource(\"1\")\npose = \"$pose\"\nside = \"${DIRS[sides[0].to_u64()]}\"\n"
+    let has_shadow = false
+    for e in r.entries { if e.shadow is .Some(_) { has_shadow = true } }
+    if has_shadow { s.push(sprite_node("Shadow", "shadow_$pose$end", "modulate = Color(0.04, 0.05, 0.12, 0.45)\n", l, u)) }
+    s.push(sprite_node("Body", "$pose$end", "", l, u))
+    for i in 1..r.plan.layers.len() {
+        let low = r.plan.layers[i].clone()
+        s.push(sprite_node(capital(low), "${low}_$pose$end", "", l, u))
+    }
+    let cam = r.plan.style.camera()
+    for m in r.marks[0] {
+        let x = (m.at.dot(cam.right) * cam.scale).round().to_i32()
+        let y = (0.0 - m.at.dot(cam.up) * cam.scale).round().to_i32()
+        s.push("\n[node name=\"${m.name}\" type=\"Marker2D\" parent=\".\"]\nposition = Vector2($x, $y)\n")
+    }
+    let files: Vec<(str, Vec<u8>)> = [
+        ("$out/$name.png", argb_png(w, h, color)?),
+        ("$out/${name}_n.png", argb_png(w, h, data)?),
+        ("$out/$name.tres", bytes_of(t)),
+        ("$out/$name.tscn", bytes_of(s)),
+        ("$out/sprig_figure.gd", bytes_of(FIGURE)),
+    ]
+    let n = save_all(files)?
+    say_saved(name, r.cuts.len(), w, h, n, files.len(), out)
+}
+
+/// The atlas: a pair of sheets, a CanvasTexture, and one line for each sprite in
+/// atlas.json. Other sheets in that file stay as they are.
+fn export_atlas(o: Options, out: str) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let cuts: Vec<Cut> = []
+    for f in o.files {
+        let Reel { cuts: more, .. } = film(f, o, true)?
+        for c in move more { cuts.push(move c) }
+    }
+    let sheet = if o.kind.is_empty() { base_name(o.files[0]) } else { o.kind.clone() }
+    let (places, w, h) = lay_out(cuts, 4096)
+    if h > 2048 { fail wrong("the sheet '$sheet' needs $h rows, and may have 2048. Export fewer files at once, each group with its own --kind SHEET") }
+    let (color, data) = sheets_of(cuts, places, w, h)
+    let row = "{"
+    let order: Vec<u64> = [i for i in 0..cuts.len()]
+    order.sort_by() { a, b => cuts[a].name.cmp(cuts[b].name) }
+    for k in 0..order.len() {
+        let i = order[k]
+        row.push("${if k > 0 { ",\n" } else { "" }}\"${cuts[i].name}\":[${places[i].x},${places[i].y},${cuts[i].w},${cuts[i].h},${cuts[i].ax},${cuts[i].ay}]")
+    }
+    row.push("}")
+    let table = "$out/atlas.json"
+    let old = read_text(table) ?? ""
+    let res = res_path(out)
+    let files: Vec<(str, Vec<u8>)> = [
+        ("$out/sheets/${sheet}_color.png", argb_png(w, h, color)?),
+        ("$out/sheets/${sheet}_data.png", argb_png(w, h, data)?),
+        ("$out/sheets/$sheet.tres", bytes_of("[gd_resource type=\"CanvasTexture\" format=3]\n\n[ext_resource type=\"Texture2D\" path=\"$res/sheets/${sheet}_color.png\" id=\"1\"]\n[ext_resource type=\"Texture2D\" path=\"$res/sheets/${sheet}_data.png\" id=\"2\"]\n\n[resource]\ndiffuse_texture = ExtResource(\"1\")\nnormal_texture = ExtResource(\"2\")\n")),
+        (table.clone(), bytes_of(with_entry(old, sheet, row)?)),
+    ]
+    let n = save_all(files)?
+    say_saved(sheet, cuts.len(), w, h, n, files.len(), out)
+}
+
+/// Puts one entry into a JSON object and leaves the text of the others alone.
+pub fn with_entry(old: str, key: str, value: str) -> str fails { Oops } {
+    let keys: Vec<str> = [key.clone()]
+    let values: Vec<str> = [value.clone()]
+    let b: [u8] = old
+    let i: u64 = 0
+    while i < b.len() && b[i] != '{' { i += 1 }
+    i += 1
+    loop {
+        while i < b.len() && b[i] != '"' && b[i] != '}' { i += 1 }
+        if i >= b.len() || b[i] == '}' { break }
+        let from = i + 1
+        i += 1
+        while i < b.len() && b[i] != '"' { i += 1 }
+        let name = old[from..std.num.min(i, b.len())].clone()
+        while i < b.len() && b[i] != ':' { i += 1 }
+        i += 1
+        let start = i
+        let depth: i32 = 0
+        let quoted = false
+        while i < b.len() {
+            let c = b[i]
+            if quoted { if c == '\\' { i += 1 } else if c == '"' { quoted = false } }
+            else if c == '"' { quoted = true }
+            else if c == '{' || c == '[' { depth += 1 }
+            else if c == '}' || c == ']' { if depth == 0 { break }; depth -= 1 }
+            else if c == ',' && depth == 0 { break }
+            i += 1
+        }
+        if i >= b.len() { fail wrong("the atlas.json that is already there is broken, so I leave it alone") }
+        if name != key { keys.push(move name); values.push(old[start..i].trim().clone()) }
+    }
+    let order: Vec<u64> = [k for k in 0..keys.len()]
+    order.sort_by() { x, y => keys[x].cmp(keys[y]) }
+    let out = "{"
+    for k in 0..order.len() { out.push("${if k > 0 { "," } else { "" }}\"${keys[order[k]]}\":${values[order[k]]}") }
+    out.push("}\n")
+    out
+}
+
+const LOSSLESS: str = r##"[remap]
+
+importer="texture"
+type="CompressedTexture2D"
+
+[params]
+
+compress/mode=0
+mipmaps/generate=false
+process/fix_alpha_border=false
+detect_3d/compress_to=0
+"##
+
+/// The six pictures for a game that lights its sprites itself.
+fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs } fails { Oops } {
+    let l = load(path)?
+    let plan = build(l.code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    if plan.style.finish != .Relight { fail wrong("the relight export needs: style sunlit") }
+    let base = base_name(path)
+    let text = ""
+    for dir in plan.sides() {
+        // The turned ones are named after their angle.
+        let turned = ((dir + 1) % 8) * 45
+        let name = if turned == 0 { base.clone() } else { "${base}_t$turned" }
+        let d = one_shot(l.code, take(0, o, o.pose, 0, dir), NONE)?
+        text.push(d.relight_folder(name, out)?)
+    }
+    text
+}
+
+fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs } fails { Oops } {
+    let s: view Shot = d.shot
+    let cam = d.scene.style.camera()
+    // Room for the shadow too.
+    let l = std.num.max(s.frame.ax, s.shade.ax) + 1
+    let u = std.num.max(s.frame.ay, s.shade.ay) + 1
+    let w = l + std.num.max(s.frame.w.to_i32() - s.frame.ax, s.shade.w.to_i32() - s.shade.ax) + 1
+    let h = u + std.num.max(s.frame.h.to_i32() - s.frame.ay, s.shade.h.to_i32() - s.shade.ay) + 1
+    let near: f32 = -1000.0
+    let far: f32 = 1000.0
+    for p in s.frame.px { if p.flags & HIT != 0 { near = near.max(p.depth); far = far.min(p.depth) } }
+    near += 0.05
+    far -= 0.05
+    let sun: Vec<u32> = []
+    let sky: Vec<u32> = []
+    let gauge: Vec<u32> = []
+    let form: Vec<u32> = []
+    let ground: Vec<u32> = []
+    let solid_: u32 = 4278190080
+    for y in 0..h {
+        for x in 0..w {
+            let gx = x - l
+            let gy = y - u
+            let fx = gx + s.frame.ax
+            let fy = gy + s.frame.ay
+            let p = s.frame.at(fx, fy)
+            if p.flags & HIT != 0 {
+                let i = (fy * s.frame.w.to_i32() + fx).to_u64()
+                let a = s.sun[i]
+                let b = s.sky[i]
+                if p.flags & (SPARK | GLOW) != 0 {
+                    // Light of its own: the lamp channel carries it.
+                    let c = s.argb[i] & 16777215
+                    sun.push(solid_)
+                    sky.push(solid_ | c)
+                } else {
+                    sun.push(solid_ | pack(from_linear(a.x), from_linear(a.y), from_linear(a.z)))
+                    sky.push(pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
+                }
+                let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
+                let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)
+                gauge.push(solid_ | (code >> 8) << 16 | (code & 255) << 8 | snow)
+                form.push(solid_ | byte(p.n.dot(cam.right) * 127.5 + 127.5) << 16 | byte(p.n.dot(cam.up) * 127.5 + 127.5) << 8 | 235)
+            } else {
+                sun.push(0)
+                sky.push(0)
+                gauge.push(solid_)
+                form.push(solid_ | 128 << 16 | 128 << 8 | 255)
+            }
+            let sx = gx + s.shade.ax
+            let sy = gy + s.shade.ay
+            let dark = sx >= 0 && sy >= 0 && sx < s.shade.w.to_i32() && sy < s.shade.h.to_i32() && s.shade.on[(sy * s.shade.w.to_i32() + sx).to_u64()]
+            ground.push(solid_ | (if dark { 0u32 } else { 255 }) << 16 | (if dark { 205u32 } else { 255 }) << 8)
+        }
+    }
+    let wu = w.to_u32()
+    let hu = h.to_u32()
+    let facts = "{\n\t\"low\": [\n\t\t${0 - l},\n\t\t${0 - (h - u)}\n\t],\n\t\"size\": [\n\t\t$w,\n\t\t$h\n\t],\n\t\"near\": ${near.to_f64()},\n\t\"far\": ${far.to_f64()},\n\t\"density\": ${d.scene.style.scale.to_u32()}\n}"
+    let files: Vec<(str, Vec<u8>)> = []
+    let folder = "$out/$name"
+    for part in ["sun", "sky", "gauge", "form", "ground", "icon"] {
+        let png = match part {
+            "sun" => argb_png(wu, hu, sun)?,
+            "sky" => argb_png(wu, hu, sky)?,
+            "gauge" => argb_png(wu, hu, gauge)?,
+            "form" => argb_png(wu, hu, form)?,
+            "ground" => argb_png(wu, hu, ground)?,
+            _ => argb_png(72, 72, s.icon(72))?,
+        }
+        files.push(("$folder/$part.png", move png))
+    }
+    files.push(("$folder/facts.json", bytes_of(facts)))
+    let n = save_all(files)?
+    // Godot rewrites these, so they are only written once.
+    for part in ["sun", "sky", "gauge", "form", "ground", "icon"] {
+        let stub = "$folder/$part.png.import"
+        if !is_there(stub) { let _ = save(stub, bytes_of(LOSSLESS))? }
+    }
+    say_saved(name, 1, wu, hu, n, files.len(), folder)
+}
+
+/// A small square picture for buttons.
+fn Shot.icon(s: Shot, side: u32) -> Vec<u32> {
+    let (l, u, r, d) = s.bounds(false)
+    let out: Vec<u32> = Vec.filled((side * side).to_u64(), 0)
+    let scale = std.num.max(l + r, u + d).to_f32() / side.to_f32()
+    let k = scale.max(1.0)
+    let wide = ((l + r).to_f32() / k).to_u32()
+    let tall = ((u + d).to_f32() / k).to_u32()
+    for y in 0..std.num.min(tall, side) {
+        for x in 0..std.num.min(wide, side) {
+            let fx = ((x.to_f32() + 0.5) * k).to_i32() - l + s.frame.ax
+            let fy = ((y.to_f32() + 0.5) * k).to_i32() - u + s.frame.ay
+            if fx < 0 || fy < 0 || fx >= s.frame.w.to_i32() || fy >= s.frame.h.to_i32() { continue }
+            out[((y + (side - tall) / 2) * side + x + (side - wide) / 2).to_u64()] = s.argb[(fy * s.frame.w.to_i32() + fx).to_u64()]
+        }
+    }
+    out
+}

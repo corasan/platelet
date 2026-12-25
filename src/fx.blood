@@ -21,7 +21,7 @@ fn Frame.spark(mut f: Frame, x: i32, y: i32, depth: f32, ramp: u32, step: f32, p
 
 pub fn Scene.effects(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     for e in s.fx {
-        if layer != NONE && e.layer != layer { continue }
+        if layer >> e.layer & 1 == 0 { continue }
         let cx = f.ax.to_f32() + e.spot.t.dot(cam.right) * cam.scale
         let cy = f.ay.to_f32() - e.spot.t.dot(cam.up) * cam.scale
         let depth = e.spot.t.dot(cam.toward) + e.size.x * 0.5 * e.spot.s

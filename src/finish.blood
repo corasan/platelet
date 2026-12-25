@@ -17,11 +17,14 @@ pub struct Shot {
 pub struct Lost { stamp: u32, gone: u32, of: u32, by: u32 }
 
 const BAYER: [f32; 16] = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0]
+/// How strong the sun is in games that light their sprites themselves.
+pub const SUN_POWER: f32 = 1.12
 const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)]
 
 @inline
 fn solid(p: Px) -> bool { p.flags & HIT != 0 }
 
+/// `layer` has one bit for each layer that is drawn. NONE has them all.
 pub fn Scene.shoot(s: Scene, layer: u32) -> Shot {
     let cam = s.style.camera()
     let f = s.canvas(cam, layer, 3)
@@ -167,7 +170,7 @@ fn Scene.pin_stamps(s: Scene, mut shot: Shot, cam: Camera, layer: u32) {
     let h = shot.frame.h.to_i32()
     for k in 0..s.stamps.len() {
         let st = s.stamps[k]
-        if layer != NONE && st.layer != layer { continue }
+        if layer >> st.layer & 1 == 0 { continue }
         if st.face is .Some(d) && d.dot(cam.toward) < 0.1 { continue }
         let x0 = shot.frame.ax + (st.at.dot(cam.right) * cam.scale).floor().to_i32()
         let y0 = shot.frame.ay + (0.0 - st.at.dot(cam.up) * cam.scale).floor().to_i32()
@@ -246,7 +249,7 @@ fn crisp(f: Frame, from: [V3], much: f32) -> Vec<V3> {
         let push = clampf(1.0 + (own / (total / count).max(0.001) - 1.0) * much, 0.45, 1.9)
         let c = from[i].mul(push)
         let gray = luma(c)
-        out.push(v3((gray + (c.x - gray) * 1.28).max(0.0), (gray + (c.y - gray) * 1.28).max(0.0), (gray + (c.z - gray) * 1.28).max(0.0)))
+        out.push(v3((gray + (c.x - gray) * 1.12).max(0.0), (gray + (c.y - gray) * 1.12).max(0.0), (gray + (c.z - gray) * 1.12).max(0.0)))
     }
     out
 }
@@ -265,7 +268,7 @@ fn Scene.relight(s: Scene, mut shot: Shot, map: SunMap) {
         let facing = if p.flags & HAND != 0 { 0.6f32 } else { p.n.dot(sun).max(0.0) }
         let hidden = p.flags & (HAND | LEAF) == 0 && map.hides(p.p.add(p.n.mul(room * 0.7)), room)
         let leaf = p.flags & LEAF != 0 && map.hides(p.p, room * 3.0)
-        lit.push(c.mul(if hidden || leaf { 0.0 } else { facing * 1.35 }))
+        lit.push(c.mul(if hidden || leaf { 0.0 } else { facing * SUN_POWER }))
         dim.push(c.mul((0.30 + 0.70 * p.ao) * (0.72 + 0.28 * p.n.z) * 1.05))
     }
     let sun_out = crisp(shot.frame, lit, 0.9)

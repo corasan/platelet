@@ -42,6 +42,7 @@ pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     let o = read_options(args[1..args.len()])?
     match args[0] {
         "look" => look(o)?,
+        "export" => export(o)?,
         "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },
         "guide" => Answer { text: built_text("docs/guide") ?? "", pictures: [] },
         _ => {

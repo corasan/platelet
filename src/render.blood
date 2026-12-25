@@ -157,10 +157,10 @@ pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
     let x1: i32 = -1000000
     let y1: i32 = -1000000
     let balls: Vec<(V3, f32)> = []
-    for b in s.solids { if layer == NONE || b.layer == layer { balls.push((b.mid, b.reach)) } }
-    for t in s.tufts { if layer == NONE || t.layer == layer { balls.push((t.spot.t, t.size.x.max(t.size.y).max(t.size.z) * t.spot.s * 1.1)) } }
+    for b in s.solids { if layer >> b.layer & 1 == 1 { balls.push((b.mid, b.reach)) } }
+    for t in s.tufts { if layer >> t.layer & 1 == 1 { balls.push((t.spot.t, t.size.x.max(t.size.y).max(t.size.z) * t.spot.s * 1.1)) } }
     for f in s.fx {
-        if layer == NONE || f.layer == layer {
+        if layer >> f.layer & 1 == 1 {
             let r = f.size.x.max(f.size.y) * f.spot.s
             balls.push((f.spot.t.add(v3(0.0, 0.0, r * 0.6)), r * 1.3))
         }
@@ -176,7 +176,7 @@ pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
         y1 = std.num.max(y1, (y + k).ceil().to_i32())
     }
     for st in s.stamps {
-        if layer != NONE && st.layer != layer { continue }
+        if layer >> st.layer & 1 == 0 { continue }
         let x = (st.at.dot(cam.right) * cam.scale).floor().to_i32()
         let y = (0.0 - st.at.dot(cam.up) * cam.scale).floor().to_i32()
         for d in st.dots {
@@ -199,7 +199,7 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let h = f.h.to_i32()
     for id in 0..s.solids.len() {
         let b = s.solids[id]
-        if layer != NONE && b.layer != layer { continue }
+        if layer >> b.layer & 1 == 0 { continue }
         let fat = s.fat(b, cam)
         let reach = b.reach + fat
         let cx = f.ax.to_f32() + b.mid.dot(cam.right) * cam.scale
@@ -263,7 +263,7 @@ fn Scene.bins(s: Scene, f: Frame, cam: Camera, layer: u32, room: f32) -> Bins {
     for _ in 0..(across * down).to_u64() { lists.push([]) }
     for id in 0..s.solids.len() {
         let b = s.solids[id]
-        if layer != NONE && b.layer != layer { continue }
+        if layer >> b.layer & 1 == 0 { continue }
         let cx = f.ax.to_f32() + b.mid.dot(cam.right) * cam.scale
         let cy = f.ay.to_f32() - b.mid.dot(cam.up) * cam.scale
         let k = (b.reach + room) * cam.scale
@@ -334,7 +334,7 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let w = f.w.to_i32()
     let h = f.h.to_i32()
     for t in s.tufts {
-        if layer != NONE && t.layer != layer { continue }
+        if layer >> t.layer & 1 == 0 { continue }
         let paint = s.paints[t.paint.to_u64()]
         for i in 0..t.count {
             let (local, out, r3) = t.leaf_at(i)
