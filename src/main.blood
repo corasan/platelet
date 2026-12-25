@@ -9,6 +9,7 @@ const HELP: str = r##"sprig draws pixel art from small text files.
        --vary name=a,b,c    tries side by side     --seeds 6    six rolls side by side
        --near PART          one part, or a place like 12,-80, so close that every pixel counts
        --with OTHER         put another asset beside it
+       --like PICTURE       beside a PNG or a folder from --to relight: what is different, where detail is missing
   sprig look A B C          a line-up on the same ground
   sprig gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
   sprig check FILE...       only the defects, no picture
@@ -80,7 +81,7 @@ fn read_options(args: [str]) -> Options fails { Oops } {
         i += 1
         if !a.starts_with("--") { o.files.push(a.clone()); continue }
         if a == "--alone" { o.alone = true; continue }
-        let known = "--pose --dir --seed --seeds --set --vary --with --out --to --zoom --style --kind --near --alone"
+        let known = "--pose --dir --seed --seeds --set --vary --with --like --out --to --zoom --style --kind --near --alone"
         if !known.contains(a) { fail wrong("there is no option '$a'${near_word(a, known.split(" "))}") }
         if i >= args.len() { fail wrong("$a needs a value") }
         let v = args[i].clone()
@@ -104,6 +105,7 @@ fn read_options(args: [str]) -> Options fails { Oops } {
                 o.vary.push(Vary { name: move name, values: [x.clone() for x in value.split(",")] })
             }
             "--with" => o.with.push(move v),
+            "--like" => o.like.push(move v),
             "--out" => o.out = move v,
             "--to" => o.to = move v,
             "--style" => o.style = move v,

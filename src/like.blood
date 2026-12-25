@@ -1,0 +1,260 @@
+/// Puts an asset beside a picture that it should look like, and measures what is different.
+namespace sprig
+
+/// The side of the squares in which detail is measured, in pixels.
+const SQUARE: i32 = 8
+
+/// A picture that somebody made: a PNG, or a folder from the relight export, by daylight.
+fn picture_of(path: str, s: Style) -> Old needs { std.sys.Fs } fails { Oops } {
+    let lit = is_there("$path/sun.png") && is_there("$path/sky.png")
+    let first = if lit { "$path/sun.png" } else { path.clone() }
+    if !first.ends_with(".png") { fail wrong("--like needs a PNG, or a folder with sun.png and sky.png, not '$path'") }
+    let img = image.decode(std.sys.Fs.read(first) catch { _ => fail wrong("I can't read $first") }, image.Caps.default()) catch { _ => fail wrong("$first is not a picture that I can read") }
+    let argb: Vec<u32> = []
+    for i in 0..(img.w * img.h).to_u64() {
+        argb.push(if img.pixels[i * 4 + 3] < 128 { 0 } else { 4278190080 | img.pixels[i * 4].to_u32() << 16 | img.pixels[i * 4 + 1].to_u32() << 8 | img.pixels[i * 4 + 2].to_u32() })
+    }
+    if lit {
+        let dome = image.decode(std.sys.Fs.read("$path/sky.png") catch { _ => fail wrong("I can't read $path/sky.png") }, image.Caps.default()) catch { _ => fail wrong("$path/sky.png is not a picture that I can read") }
+        if dome.w != img.w || dome.h != img.h { fail wrong("sun.png and sky.png of $path have different sizes") }
+        for i in 0..argb.len() {
+            if argb[i] == 0 { continue }
+            let k = dome.pixels[i * 4].to_u32() << 16 | dome.pixels[i * 4 + 1].to_u32() << 8 | dome.pixels[i * 4 + 2].to_u32()
+            let lit = daylight(linear_of(argb[i] & 16777215), linear_of(k))
+            argb[i] = 4278190080 | s.nearest(pack(lit.x, lit.y, lit.z))
+        }
+    }
+    let out = Old { key: base_name(path), w: img.w, h: img.h, ax: 0, ay: 0, argb: move argb }
+    let (_, _, x1, y1) = out.box()
+    if x1 == 0 && y1 == 0 { fail wrong("$path is empty") }
+    out
+}
+
+fn fmt3(x: f32) -> str { if x >= 10.0 { fmt1(x.to_f64()) } else { let n = (x * 1000.0).round().to_u32(); let rest = "000${n % 1000}"; "${n / 1000}.${rest[rest.len() - 3..rest.len()]}" } }
+
+/// The box around what one sees: from here, up to but not with there.
+fn Old.box(o: Old) -> (i32, i32, i32, i32) {
+    let x0 = o.w.to_i32()
+    let y0 = o.h.to_i32()
+    let x1: i32 = 0
+    let y1: i32 = 0
+    for i in 0..o.argb.len() {
+        if o.argb[i] == 0 { continue }
+        let x = i.to_i32() % o.w.to_i32()
+        let y = i.to_i32() / o.w.to_i32()
+        x0 = std.num.min(x0, x)
+        x1 = std.num.max(x1, x + 1)
+        y0 = std.num.min(y0, y)
+        y1 = std.num.max(y1, y + 1)
+    }
+    (x0, y0, x1, y1)
+}
+
+struct Square { x: i32, y: i32, busy: f32 }
+
+struct Measure { light: f32, contrast: f32, detail: f32, forms: f32, colors: f32, vivid: f32, ragged: f32, cells: Vec<Square> }
+
+fn Old.measure(o: Old) -> Measure {
+    let w = o.w.to_i32()
+    let h = o.h.to_i32()
+    let shades: Vec<f32> = []
+    for c in o.argb { shades.push(if c == 0 { -1.0 } else { tint_of(c & 16777215, 1).light }) }
+    let sorted: Vec<f32> = []
+    let kinds: Map<u32, u32> = Map.new()
+    let vivid: f32 = 0.0
+    let edge: u32 = 0
+    for i in 0..shades.len() {
+        if shades[i] < 0.0 { continue }
+        sorted.push(shades[i])
+        vivid += tint_of(o.argb[i] & 16777215, 1).sat
+        let kind = o.argb[i] >> 3 & 2039583
+        kinds.insert(kind, (kinds.lookup(kind) ?? 0) + 1)
+        let x = i.to_i32() % w
+        let y = i.to_i32() / w
+        for by in SIDES {
+            let (dx, dy) = by
+            let xx = x + dx
+            let yy = y + dy
+            if xx < 0 || yy < 0 || xx >= w || yy >= h || shades[(yy * w + xx).to_u64()] < 0.0 { edge += 1 }
+        }
+    }
+    sorted.sort_by() { a, b => a.cmp(b) }
+    let n = sorted.len()
+    let all = n.to_f32().max(1.0)
+    // As many colors as an even mix with the same variety would have, so that size does not count.
+    let mix: f32 = 0.0
+    for k in kinds.keys() {
+        let p = (kinds.lookup(k) ?? 1).to_f32() / all
+        mix -= p * p.ln()
+    }
+    let light: f32 = 0.0
+    for s in sorted { light += s }
+    let cells: Vec<Square> = []
+    let detail: f32 = 0.0
+    let y: i32 = 0
+    while y < h {
+        let x: i32 = 0
+        while x < w {
+            let sum: f32 = 0.0
+            let pairs: u32 = 0
+            for yy in y..std.num.min(y + SQUARE, h) {
+                for xx in x..std.num.min(x + SQUARE, w) {
+                    let i = (yy * w + xx).to_u64()
+                    if shades[i] < 0.0 { continue }
+                    if xx + 1 < w && shades[i + 1] >= 0.0 { sum += (shades[i] - shades[i + 1]).abs(); pairs += 1 }
+                    if yy + 1 < h && shades[i + w.to_u64()] >= 0.0 { sum += (shades[i] - shades[i + w.to_u64()]).abs(); pairs += 1 }
+                }
+            }
+            if pairs >= 60 {
+                let busy = sum / pairs.to_f32()
+                cells.push(Square { x, y, busy })
+                detail += busy
+            }
+            x += SQUARE
+        }
+        y += SQUARE
+    }
+    // The same between squares of 4 pixels: what is left when the texture is wiped away.
+    let bw = w / 4
+    let bh = h / 4
+    let means: Vec<f32> = []
+    for by in 0..bh {
+        for bx in 0..bw {
+            let sum: f32 = 0.0
+            let whole = true
+            for yy in by * 4..by * 4 + 4 { for xx in bx * 4..bx * 4 + 4 { let s = shades[(yy * w + xx).to_u64()]; if s < 0.0 { whole = false }; sum += s } }
+            means.push(if whole { sum / 16.0 } else { -1.0 })
+        }
+    }
+    let forms: f32 = 0.0
+    let pairs: f32 = 0.0
+    for i in 0..means.len() {
+        if means[i] < 0.0 { continue }
+        if (i.to_i32() + 1) % bw != 0 && means[i + 1] >= 0.0 { forms += (means[i] - means[i + 1]).abs(); pairs += 1.0 }
+        if i + bw.to_u64() < means.len() && means[i + bw.to_u64()] >= 0.0 { forms += (means[i] - means[i + bw.to_u64()]).abs(); pairs += 1.0 }
+    }
+    Measure {
+        light: light / all,
+        forms: forms / pairs.max(1.0),
+        contrast: if n == 0 { 0.0 } else { sorted[n * 95 / 100] - sorted[n * 5 / 100] },
+        detail: detail / cells.len().to_f32().max(1.0),
+        colors: mix.exp(),
+        vivid: vivid / all,
+        ragged: edge.to_f32() / all.sqrt(),
+        cells: move cells,
+    }
+}
+
+/// How busy a square has to be so that only the quietest tenth of the reference is quieter.
+fn Measure.quiet(m: Measure) -> f32 {
+    let list = [c.busy for c in m.cells]
+    if list.len() == 0 { return 0.0 }
+    list.sort_by() { a, b => a.cmp(b) }
+    list[list.len() / 10]
+}
+
+struct Trait { name: str, mine: f32, theirs: f32, less: str, more: str }
+
+fn compare(a: Measure, b: Measure) -> Vec<Trait> { [
+    Trait { name: "fine detail", mine: a.detail, theirs: b.detail, less: "divide large faces into boards, stones or tiles, and add small parts", more: "calm it: fewer small parts, a lower age, larger leaves" },
+    Trait { name: "forms", mine: a.forms, theirs: b.forms, less: "the texture is there but the shapes are plain: add windows, beams, ledges, steps, props", more: "calm it: fewer dark gaps between the parts" },
+    Trait { name: "contrast", mine: a.contrast, theirs: b.contrast, less: "make openings and eaves deeper, so that they cast shadows", more: "bring the darkest and the lightest paint closer" },
+    Trait { name: "light", mine: a.light, theirs: b.light, less: "use a higher base for the largest paint", more: "use a lower base for the largest paint" },
+    Trait { name: "colors", mine: a.colors, theirs: b.colors, less: "use more materials, moss, or a second accent", more: "use fewer materials" },
+    Trait { name: "saturation", mine: a.vivid, theirs: b.vivid, less: "the colors are grayer than theirs", more: "the colors are stronger than theirs" },
+    Trait { name: "outline", mine: a.ragged, theirs: b.ragged, less: "let things stick out: beams, chimneys, branches, tools that lean on a wall", more: "fewer thin parts at the edge" },
+] }
+
+fn Old.shown(o: Old, s: Style, zoom: u32) -> Board {
+    let (x0, y0, x1, y1) = o.box()
+    let b = Board.new((x1 - x0 + 8).to_u32(), (y1 - y0 + 8).to_u32(), s.ground_color(2.5, false))
+    b.sprite(o.w, o.h, o.argb, 4 - x0, 4 - y0)
+    b.zoomed(zoom)
+}
+
+/// The asset beside one or more references at the same zoom, and where it says less than they do.
+fn look_like(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let from = std.perf.now_ns()
+    let name = base_name(o.files[0])
+    let l = load(o.files[0])?
+    let plan = build(l.code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    let d = one_shot(l.code, take(0, o, o.pose, 0, o.dir ?? plan.front()), NONE)?
+    let mine = d.shot.keep(name)
+    let me = mine.measure()
+    let style: view Style = d.scene.style
+    let theirs: Vec<Old> = []
+    for p in o.like { theirs.push(picture_of(p, style)?) }
+    let (x0, y0, x1, y1) = mine.box()
+    let wide = x1 - x0
+    let tall = y1 - y0
+    let sum: i32 = wide
+    let high: i32 = tall
+    let broad: i32 = wide
+    for t in theirs {
+        let (a, b, c, e) = t.box()
+        sum += c - a
+        broad = std.num.max(broad, c - a)
+        high = std.num.max(high, e - b)
+    }
+    let zoom = std.num.max(fit(std.num.max(broad, (sum + wide) / 2), high, WIDE - 60, 900, 5), 1)
+    let text = "$name beside ${std.text.join([t.key.clone() for t in theirs], ", ")}\n"
+
+    // The mean of all references, but a square is quiet only when it is quieter than in each of them.
+    let them: Vec<Measure> = [t.measure() for t in theirs]
+    let mean = Measure { light: 0.0, contrast: 0.0, detail: 0.0, forms: 0.0, colors: 0.0, vivid: 0.0, ragged: 0.0, cells: [] }
+    let limit: f32 = 1000.0
+    let k = 1.0 / them.len().to_f32()
+    for m in them {
+        mean.light += m.light * k
+        mean.contrast += m.contrast * k
+        mean.detail += m.detail * k
+        mean.forms += m.forms * k
+        mean.colors += m.colors * k
+        mean.vivid += m.vivid * k
+        mean.ragged += m.ragged * k
+        limit = limit.min(m.quiet())
+    }
+    for t in compare(me, mean) {
+        let part = t.mine / t.theirs.max(0.0001)
+        let off = ((part - 1.0) * 100.0).round().to_i32()
+        let say = if off < -15 { "${0 - off}% less than theirs: ${t.less}" } else if off > 20 { "$off% more than theirs: ${t.more}" } else { "alike" }
+        text.push("  ${t.name}: ${fmt3(t.mine)} and ${fmt3(t.theirs)}, $say\n")
+    }
+
+    // The quiet squares, and the parts that they lie on.
+    let map = Old { key: "", w: mine.w, h: mine.h, ax: 0, ay: 0, argb: mine.argb.clone() }
+    let quiet: u64 = 0
+    let parts: Map<str, (u32, i32, i32)> = Map.new()
+    for c in me.cells {
+        if c.busy >= limit { continue }
+        quiet += 1
+        let mid = ((c.y + SQUARE / 2) * mine.w.to_i32() + c.x + SQUARE / 2).to_u64()
+        let part = d.scene.part_name(d.shot.frame.px[mid].part)
+        let (n, px, py) = parts.lookup(part) ?? (0, c.x + SQUARE / 2 - mine.ax, c.y + SQUARE / 2 - mine.ay)
+        parts.insert(move part, (n + 1, px, py))
+        for y in c.y..std.num.min(c.y + SQUARE, mine.h.to_i32()) {
+            for x in c.x..std.num.min(c.x + SQUARE, mine.w.to_i32()) {
+                let i = (y * mine.w.to_i32() + x).to_u64()
+                if map.argb[i] != 0 { map.argb[i] = 4278190080 | (map.argb[i] >> 1 & 8355711) + (ALARM >> 1 & 8355711) }
+            }
+        }
+    }
+    let share = quiet * 100 / std.num.max(me.cells.len(), 1)
+    text.push("  quiet squares: $share%, theirs 10%\n")
+    if share > 12 {
+        let list: Vec<(str, u32, i32, i32)> = []
+        for p in parts.keys() { let (n, x, y) = parts.lookup(p) ?? (0, 0, 0); list.push((p.clone(), n, x, y)) }
+        list.sort_by() { a, b => { let (_, x, _, _) = a; let (_, y, _, _) = b; y.cmp(x) } }
+        for i in 0..std.num.min(list.len(), 4) {
+            let (part, n, x, y) = list[i]
+            text.push("    '$part' has $n of them, one at $x,$y\n")
+        }
+    }
+    let panels: Vec<Panel> = [Panel { title: "$name ${zoom}X", board: mine.shown(style, zoom) }]
+    for t in theirs { panels.push(Panel { title: "LIKE ${t.key}", board: t.shown(style, zoom) }) }
+    if quiet > 0 { panels.push(Panel { title: "RED: QUIETER THAN THEIRS", board: map.shown(style, zoom) }) }
+    let out = if o.out.is_empty() { "out/$name.like.png" } else { o.out.clone() }
+    save_board(stack("$name   BESIDE ITS REFERENCE", panels), out)?
+    text.push("sheet: $out (${ms_since(from)} ms)\n")
+    Answer { text: move text, pictures: [move out] }
+}

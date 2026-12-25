@@ -312,6 +312,15 @@ fn Scene.draw_lines(s: Scene, mut shot: Shot) {
 }
 
 /// The last step: real colors.
+/// Sun and sky together by day.
+fn daylight(c: V3, d: V3) -> V3 {
+    v3(
+        from_linear((c.x * 1.62 + d.x * 0.56) * 0.8 / DEPTH),
+        from_linear((c.y * 1.50 + d.y * 0.66) * 0.8 / DEPTH),
+        from_linear((c.z * 1.26 + d.z * 0.82) * 0.8 / DEPTH),
+    )
+}
+
 fn Scene.color_in(s: Scene, mut shot: Shot) {
     let w = shot.frame.w.to_i32()
     let relight = s.style.finish == .Relight
@@ -327,11 +336,8 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
             let c = shot.sun[i]
             let d = shot.sky[i]
             let k: f32 = 1.0 + weave * 0.05
-            let hex = pack(
-                from_linear((c.x * 1.62 + d.x * 0.56) * 0.8 / DEPTH) * k,
-                from_linear((c.y * 1.50 + d.y * 0.66) * 0.8 / DEPTH) * k,
-                from_linear((c.z * 1.26 + d.z * 0.82) * 0.8 / DEPTH) * k,
-            )
+            let lit = daylight(c, d)
+            let hex = pack(lit.x * k, lit.y * k, lit.z * k)
             match known.lookup(hex) {
                 .Some(c) => c,
                 .None => {
