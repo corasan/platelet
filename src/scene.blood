@@ -42,6 +42,8 @@ pub struct Solid {
     layer: u32,
     /// Stays the same when other parts change, so textures don't jump.
     seed: u32,
+    /// The loose thing it belongs to, counted from 1, or 0 when it is built in.
+    loose: u32,
 }
 
 pub struct PartInfo {
@@ -78,6 +80,13 @@ pub struct Paint {
     stripe: f32,
     /// What rain and years did, from 0 to 1. Only in games that light their sprites themselves.
     age: f32,
+}
+
+/// Something that somebody could carry away, or that turns: a barrel, a mill wheel. Nothing may run into it.
+pub struct Loose {
+    line: u32,
+    /// Parts that it belongs with, like the water under a mill wheel.
+    meets: Vec<str>,
 }
 
 /// The end of a twig, where leaves sit, and which way it grows.
@@ -198,6 +207,7 @@ pub struct Scene {
     marks: Vec<Mark>,
     fx: Vec<Fx>,
     lamps: Vec<Lamp>,
+    loose: Vec<Loose>,
     style: Style,
     poses: Vec<Pose>,
     params: Vec<str>,
@@ -219,7 +229,7 @@ pub fn dir_index(name: str) -> Option<u32> {
 
 pub fn Scene.new() -> Scene {
     Scene {
-        prims: [], points: [], solids: [], tips: [], turned: Spot.home(), parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
+        prims: [], points: [], solids: [], tips: [], turned: Spot.home(), parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [], loose: [],
         style: Style { ramps: [], palette: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
     }
 }

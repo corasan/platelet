@@ -94,9 +94,9 @@ part vent {
 part vent_roof { box on=(0, 0, 6.42) size=(1.5, 1.5, .85) taper=.05 paint=shakes }
 part moss_ { for p in [(-.2, 1.1), (2.9, 2.45), (1.9, .1)] { leaves at=(p.x, p.y, ridge - p.y * slope + .1) size=(.25, .25, .10) count=9 leaf=2 paint=moss } }
 
-part sacks { for p in [(-2.35, 2.75), (-1.85, 2.85), (-2.1, 2.5), (3.25, 1.9), (3.3, 1.4)] { ball on=(p.x, p.y, 0) r=(.22, .22, .32) paint=sack_ } }
-part basket {
+loose { part sacks { for p in [(-2.35, 2.75), (-1.85, 2.85), (-2.1, 2.5), (3.25, 1.9), (3.3, 1.4)] { ball on=(p.x, p.y, 0) r=(.22, .22, .32) paint=sack_ } } }
+loose { part basket {
   can on=(1.0, 3.1, 0) h=.17 r=.15 r2=.20 paint=straw
   for i in 0..9 { ball at=(1 + sin(i * 40) * .12, 3.1 + cos(i * 40) * .12, .20) r=.055 paint=gold }
-}
+} }
 part grain { for i in 0..46 { ball at=(-.6 + rand(i) * 2.6, 3.0 + rand(i, 1) * 1.1, .02) r=.024 paint=gold } }

@@ -193,7 +193,7 @@ stack at=(wx + .6, yw - .9, wh) high=(wh + 4.1) wide=.8 deep=.75
 # The ravens that gave the house its name
 raven_ at=(wx + 1.2, yw, wh + 3.3) turn=60
 raven_ at=(wx - .3, yw, wh + 3.3) turn=200 size=.45
-raven_ at=(x0, y0 - .4, top_ + rise + .3) turn=20 size=.55
+raven_ at=(x0, y0 - .4, top_ + rise + (great ? .30 : .35)) turn=20 size=.55
 
 # The yard: a low wall, barrels and wood
 part wall_ {

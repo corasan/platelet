@@ -27,7 +27,7 @@ part frame {
     rod from=(0, y, 0) to=(0, y, high + .10) r=.034 paint=poles
   }
 }
-part bed {
+loose { part bed {
   box on=(-.32, 0, 0) size=(.46, 1.5, .09) round=.03 paint=teal
   box on=(.32, 0, 0) size=(.46, 1.5, .09) round=.03 paint=red
-}
+} }

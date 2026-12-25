@@ -13,6 +13,11 @@ fn note(msg: str) -> Note { Note { msg: msg.clone(), at: .None } }
 
 fn Scene.part_name(s: Scene, id: u32) -> str { if id == NONE { "the edge of the picture" } else { s.parts[id.to_u64()].name.clone() } }
 
+/// Spilled grain, pebbles, coins: a part of many bodies that are hardly larger than a pixel.
+fn Scene.is_grain(s: Scene, p: Px) -> bool {
+    p.solid != NONE && p.part != NONE && s.solids[p.solid.to_u64()].reach * s.style.scale < 1.0 && s.parts[p.part.to_u64()].made >= 12
+}
+
 /// Checks one picture. `label` says which one it is, when there are several.
 pub fn Done.check(d: Done, label: str) -> Vec<Note> {
     let out: Vec<Note> = []
@@ -35,7 +40,7 @@ pub fn Done.check(d: Done, label: str) -> Vec<Note> {
             let j = group[k]
             k += 1
             // Leaves and the ends of twigs may hang alone.
-            if f.px[j].flags & (SPARK | LEAF) != 0 || s.part_name(f.px[j].part) == "wood" { special = true }
+            if f.px[j].flags & (SPARK | LEAF) != 0 || s.part_name(f.px[j].part) == "wood" || s.is_grain(f.px[j]) { special = true }
             let x = j.to_i32() % w
             let y = j.to_i32() / w
             for dy in [-1i32, 0, 1] {

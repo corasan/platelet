@@ -1,0 +1,218 @@
+/// Finds things that run into each other: a rope that ends in a wheel, logs inside of a wall.
+/// Every shape is fine by itself, so only the space between them shows the mistake.
+namespace sprig
+
+/// The room that two groups of bodies share: how much in cubic pixels, how deep in pixels, and its middle.
+@derive(Copy)
+struct Clash { room: f32, deep: f32, at: V3 }
+
+/// Less than this is only a touch: feet on a ridge, sacks that lean on each other.
+const ROOM: f32 = 8.0
+const DEEP: f32 = 0.45
+
+/// Measures the room that body `a` shares with body `b`.
+fn Scene.shared(s: Scene, a: Solid, b: Solid) -> (f32, f32, V3) {
+    let none = (0.0f32, 0.0f32, a.mid)
+    if a.mid.sub(b.mid).len() > a.reach + b.reach { return none }
+    if s.dist(b, a.mid) > a.reach || s.dist(a, b.mid) > b.reach { return none }
+    // The corner where both balls overlap.
+    let low = v3((a.mid.x - a.reach).max(b.mid.x - b.reach), (a.mid.y - a.reach).max(b.mid.y - b.reach), (a.mid.z - a.reach).max(b.mid.z - b.reach))
+    let high = v3((a.mid.x + a.reach).min(b.mid.x + b.reach), (a.mid.y + a.reach).min(b.mid.y + b.reach), (a.mid.z + a.reach).min(b.mid.z + b.reach))
+    let wide = high.sub(low)
+    let px = 1.0 / s.style.scale
+    let step = (px * 0.5).max(wide.x.max(wide.y).max(wide.z) / 40.0)
+    let count: u32 = 0
+    let deep: f32 = 0.0
+    let sum = v3(0.0, 0.0, 0.0)
+    let x = low.x + step * 0.5
+    while x < high.x {
+        let y = low.y + step * 0.5
+        while y < high.y {
+            let z = low.z + step * 0.5
+            while z < high.z {
+                let p = v3(x, y, z)
+                let d = s.dist(b, p)
+                // Far away: the next points can't be inside either.
+                if d > 0.0 { z += (d * 0.7).max(step); continue }
+                let e = s.dist(a, p)
+                if e > 0.0 { z += (e * 0.7).max(step); continue }
+                count += 1
+                deep = deep.max((0.0 - d).min(0.0 - e))
+                sum = sum.add(p)
+                z += step
+            }
+            y += step
+        }
+        x += step
+    }
+    if count == 0 { return none }
+    let k = step / px
+    (count.to_f32() * k * k * k, deep / px, sum.mul(1.0 / count.to_f32()))
+}
+
+fn Scene.clash(s: Scene, mine: [u64], theirs: [u64]) -> Option<Clash> {
+    let out = Clash { room: 0.0, deep: 0.0, at: v3(0.0, 0.0, 0.0) }
+    for i in mine {
+        for j in theirs {
+            let (room, deep, at) = s.shared(s.solids[i], s.solids[j])
+            if room == 0.0 { continue }
+            out.at = out.at.mul(out.room).add(at.mul(room)).mul(1.0 / (out.room + room))
+            out.room += room
+            out.deep = out.deep.max(deep)
+        }
+    }
+    if out.room < ROOM || out.deep < DEEP { .None } else { .Some(out) }
+}
+
+/// Every part and every loose thing among `theirs` that `mine` runs into, each with one note.
+fn Scene.crowd(s: Scene, mine: [u64], theirs: [u64], who: str, meets: [str], mut out: Vec<Note>) {
+    let mid = s.solids[mine[0]].mid
+    let reach = s.solids[mine[0]].reach
+    for i in mine {
+        let (m, r) = around(mid, reach, s.solids[i].mid, s.solids[i].reach)
+        mid = m
+        reach = r
+    }
+    let groups: Vec<Vec<u64>> = []
+    for j in theirs {
+        let b = s.solids[j]
+        if b.mid.sub(mid).len() > b.reach + reach || s.dist(b, mid) > reach { continue }
+        let known = false
+        for g in 0..groups.len() {
+            let o = s.solids[groups[g][0]]
+            if o.part == b.part && o.loose == b.loose { groups[g].push(j); known = true; break }
+        }
+        if !known { groups.push([j]) }
+    }
+    let cam = s.style.camera()
+    for g in groups {
+        let other = s.solids[g[0]]
+        let name = s.part_name(other.part)
+        let wanted = false
+        for m in meets { if m == name { wanted = true } }
+        if other.loose != 0 { for m in s.loose[other.loose.to_u64() - 1].meets { if m == s.part_name(s.solids[mine[0]].part) { wanted = true } } }
+        if wanted { continue }
+        let .Some(c) = s.clash(mine, g) else { continue }
+        let line = if other.loose != 0 { s.loose[other.loose.to_u64() - 1].line } else { s.parts[other.part.to_u64()].line }
+        let p = c.at.mul(s.style.scale)
+        let at = (p.dot(cam.right).round().to_i32(), (0.0 - p.dot(cam.up)).round().to_i32())
+        let msg = "$who runs into '$name' (line $line). Move one of them, or write loose meets=$name { ... } if they belong together"
+        // The same mistake in a loop is told once.
+        let told = false
+        for o in out { if o.msg == msg { told = true } }
+        if !told { out.push(Note { msg: move msg, at: .Some(at) }) }
+    }
+}
+
+fn Scene.touches(s: Scene, i: u64, j: u64, tol: f32) -> bool {
+    let a = s.solids[i]
+    let b = s.solids[j]
+    if a.mid.sub(b.mid).len() > a.reach + b.reach + tol { return false }
+    let p = a.mid
+    for _ in 0..8u32 { p = s.toward(a, s.toward(b, p)) }
+    s.dist(b, p) < tol && s.dist(a, p) < tol
+}
+
+/// The ends of a rope, a chain or a cable, the upper one first: thin, round and upright.
+fn Scene.rope(s: Scene, b: Solid) -> Option<(V3, V3)> {
+    let top = v3(0.0, 0.0, -1000000.0)
+    let low = v3(0.0, 0.0, 1000000.0)
+    let thick: f32 = 0.0
+    for i in b.first.to_u64()..(b.first + b.count).to_u64() {
+        let p = s.prims[i]
+        if p.join != .Add || (p.form != .Rod && p.form != .Can) || s.paints[p.paint.to_u64()].look == .Bark { return .None }
+        thick = thick.max(p.half.x.max(p.half.y) * p.spot.s)
+        for e in [-1.0f32, 1.0] {
+            let q = p.spot.put(v3(0.0, 0.0, p.half.z * e))
+            if q.z > top.z { top = q }
+            if q.z < low.z { low = q }
+        }
+    }
+    let long = top.sub(low).len()
+    if thick > 0.03 * s.style.person || long < thick * 16.0 || (top.z - low.z) < long * 0.96 { .None } else { .Some((top, low)) }
+}
+
+/// A rope and what hangs on it. None when it is no rope: a post, a bar or a line on a wall.
+fn Scene.load_of(s: Scene, i: u64) -> Option<Vec<u64>> {
+    let .Some(ends) = s.rope(s.solids[i]) else { return .None }
+    let (top, low) = ends
+    let tol = 1.2 / s.style.scale
+    if low.z < tol * 2.0 { return .None }
+    let out: Vec<u64> = [i]
+    let held = false
+    for j in 0..s.solids.len() {
+        let b = s.solids[j]
+        if j == i || b.mid.sub(s.solids[i].mid).len() > b.reach + s.solids[i].reach + tol { continue }
+        // There is air around a rope.
+        for t in [0.3f32, 0.5] { if s.dist(b, top.add(low.sub(top).mul(t))) < tol { return .None } }
+        if s.dist(b, top) < tol { held = true }
+        if s.dist(b, low) < tol && b.reach < (top.z - low.z) { out.push(j) }
+    }
+    if !held { return .None }
+    let k: u64 = 1
+    while k < out.len() {
+        let j = out[k]
+        let b = s.solids[j]
+        k += 1
+        if s.dist(b, top) < tol || s.toward(b, v3(b.mid.x, b.mid.y, b.mid.z - b.reach)).z < tol { return .None }
+        for n in 0..s.solids.len() {
+            let o = s.solids[n]
+            if o.loose != b.loose || o.part != b.part || o.mid.sub(b.mid).len() > o.reach + b.reach + tol { continue }
+            let known = false
+            for x in out { if x == n { known = true } }
+            if !known && s.touches(j, n, tol) { out.push(n) }
+        }
+    }
+    .Some(out)
+}
+
+/// Loose things and hanging things need room. Whatever is in there with them is a mistake.
+pub fn Scene.clashes(s: Scene) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let n = s.solids.len()
+    for l in 1..(s.loose.len() + 1).to_u32() {
+        let mine: Vec<u64> = [i for i in 0..n if s.solids[i].loose == l]
+        if mine.len() == 0 { continue }
+        let part = s.solids[mine[0]].part
+        let thing = s.parts[part.to_u64()].thing
+        // Two loose things only get one note. A part may hold its own loose things, like an axle its wheel.
+        let theirs: Vec<u64> = [i for i in 0..n if s.solids[i].loose > l || (s.solids[i].loose == 0 && (thing == 0 || s.parts[s.solids[i].part.to_u64()].thing != thing))]
+        s.crowd(mine, theirs, "'${s.part_name(part)}' (line ${s.loose[l.to_u64() - 1].line})", s.loose[l.to_u64() - 1].meets, mut out)
+    }
+    for i in 0..n {
+        let .Some(load) = s.load_of(i) else { continue }
+        let (top, _) = s.rope(s.solids[i]) ?? (s.solids[i].mid, s.solids[i].mid)
+        // Loose loads were looked at above.
+        let mine: Vec<u64> = [x for x in load if s.solids[x].loose == 0]
+        if mine.len() == 0 { continue }
+        let theirs: Vec<u64> = []
+        for j in 0..n {
+            let holds = s.dist(s.solids[j], top) < 1.2 / s.style.scale
+            for x in load { if x == j { holds = true } }
+            if !holds { theirs.push(j) }
+        }
+        let part = s.solids[i].part
+        s.crowd(mine, theirs, "what hangs on '${s.part_name(part)}' (line ${s.parts[part.to_u64()].line})", [], mut out)
+    }
+    out
+}
+
+/// Which parts nobody watches. Whoever reads the names sees which one should have been loose.
+pub fn Scene.unwatched(s: Scene) -> Option<Note> {
+    // The limbs of a person belong together.
+    for p in s.paints { if p.look == .Skin { return .None } }
+    let names = ""
+    let seen: Vec<u32> = []
+    let all = 0u32
+    for b in s.solids {
+        let thing = s.parts[b.part.to_u64()].thing
+        let known = b.loose != 0 || s.paints[s.prims[b.first.to_u64()].paint.to_u64()].look == .Bark
+        for x in seen { if x == thing { known = true } }
+        if known { continue }
+        seen.push(thing)
+        all += 1
+        names.push("${if all == 1 { "" } else { ", " }}${s.part_name(thing)}")
+    }
+    if all < 2 { return .None }
+    .Some(Note { msg: "these count as built in, so they may run into each other: $names. Put what could be carried away or turns into loose { }", at: .None, fact: true })
+}

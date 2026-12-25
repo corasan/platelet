@@ -313,7 +313,7 @@ def oriel(y=0, z=3, wide=1.5, high=2.2, deep=.7, glass=burning, wall=blocks, fra
 }
 
 # A raven that sits and watches. x is where it looks.
-def raven_(at, turn=0, size=.5) {
+def raven_(at, turn=0, size=.5) { loose {
   place at=at turn=(0, 0, turn) scale=size { part raven {
     ball at=(0, 0, .34) r=(.36, .19, .22) turn=(0, -28, 0) paint=night
     ball at=(.30, 0, .62) r=.155 paint=night
@@ -321,4 +321,4 @@ def raven_(at, turn=0, size=.5) {
     box at=(-.42, 0, .17) size=(.44, .15, .06) turn=(0, -24, 0) paint=night
     for e in [-1, 1] { rod from=(.04, e * .07, .16) to=(.06, e * .07, 0) r=.025 paint=iron }
   } }
-}
+} }

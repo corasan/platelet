@@ -165,7 +165,7 @@ fn Make.add_prim(mut m: Make, p: Prim) {
     let name: [u8] = m.scene.parts[part].name
     for b in name { seed = stir(seed, b.to_u32()) }
     m.scene.parts[part].made += 1
-    m.scene.solids.push(Solid { first: m.scene.prims.len().to_u32(), count: 1, mid: p.spot.t, reach, part: m.part, layer: m.layer, seed })
+    m.scene.solids.push(Solid { first: m.scene.prims.len().to_u32(), count: 1, mid: p.spot.t, reach, part: m.part, layer: m.layer, seed, loose: m.loose })
     m.scene.prims.push(p)
 }
 

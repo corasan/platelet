@@ -345,6 +345,8 @@ fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> 
     }
     if all[0].contrast() is .Some(n) { notes.push(move n) }
     for n in all[0].bare() { notes.push(Note { msg: n.msg.clone(), at: n.at, fact: true }) }
+    for n in all[0].scene.clashes() { notes.push(Note { msg: n.msg.clone(), at: n.at }) }
+    if all[0].scene.unwatched() is .Some(n) { notes.push(move n) }
     for n in all[0].scene.floating() { notes.push(Note { msg: n.msg.clone(), at: .None }) }
     let every: Vec<u64> = if sides.len() > 0 { [k for k in sides] } else { [0] }
     for n in hidden_parts(all, every) { notes.push(Note { msg: n.msg.clone(), at: .None }) }

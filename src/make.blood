@@ -49,6 +49,10 @@ pub struct Make {
     paint: u32,
     solid_from: u64,
     calls: u32,
+    /// The line of the outermost def that is running: the place in the user's own file.
+    call_line: u32,
+    /// The loose thing that is being made, or 0.
+    loose: u32,
     steps: u64,
 }
 
@@ -59,7 +63,7 @@ pub fn build(c: Code, ask: Ask) -> Scene fails { Oops } {
     let m = Make {
         scene: Scene.new(), ask_pose: ask.pose.clone(), ask_seed: ask.seed, sets: ask.sets.clone(),
         env: [], base: 0, globals: 0, outs: [], defs: Map.new(), paint_ids: Map.new(), lists: [], extra: [], keys: [],
-        spot: Spot.home(), part: 0, layer: 0, paint: 0, solid_from: 0, calls: 0, steps: 0,
+        spot: Spot.home(), part: 0, layer: 0, paint: 0, solid_from: 0, calls: 0, call_line: 0, loose: 0, steps: 0,
     }
     m.scene.paints.push(plain_paint(0))
     m.scene.parts.push(PartInfo { name: "all", thing: 0, line: 0, layer: 0 })
@@ -670,6 +674,25 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             m.layer = layer
             m.solid_from = from
         }
+        "loose" => {
+            if !has_body { fail oops(c, at, "write it like: loose { part barrel { shapes } }") }
+            // These are names of parts, even where a value has the same name.
+            let meets: Vec<str> = []
+            for i in 1..n.kids.len() {
+                let k = c.nodes[n.kids[i].to_u64()]
+                if k.is != .Arg || k.text != "meets" { fail oops(c, at, "loose can only have meets=part or meets=[part, part]") }
+                let v = c.nodes[k.kids[0].to_u64()]
+                if v.is == .List { for j in v.kids { meets.push(c.nodes[j.to_u64()].text.clone()) } } else { meets.push(v.text.clone()) }
+            }
+            // The outermost one counts: what lies in a cart belongs to the cart.
+            let outer = m.loose == 0
+            if outer {
+                m.scene.loose.push(Loose { line: if m.call_line == 0 { n.line } else { m.call_line }, meets: move meets })
+                m.loose = m.scene.loose.len().to_u32()
+            }
+            m.run_lines(c, body, true, frame)?
+            if outer { m.loose = 0 }
+        }
         "place" | "mirror" => {
             if !has_body { fail oops(c, at, "write it like: ${n.text} ... { shapes }") }
             let a = m.args(c, at)?
@@ -777,7 +800,7 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
         _ => {
             if m.defs.lookup(n.sym) is .Some(d) { return m.call_def(c, at, d, frame)? }
             if m.style_command(c, at)? { return }
-            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "boulder", "sheet", "tiles", "grow", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
+            let known: Vec<str> = ["part", "layer", "loose", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "boulder", "sheet", "tiles", "grow", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
             for i in 0..c.names.list.len() {
                 if m.defs.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
             }
@@ -813,7 +836,10 @@ fn Make.call_def(mut m: Make, c: Code, at: u32, d: u32, frame: u32) fails { Oops
     m.base = top
     for b in fresh { m.env.push(b) }
     m.calls += 1
+    let outer = m.call_line == 0
+    if outer { m.call_line = n.line }
     m.run_lines(c, def.kids[0], false, frame)?
+    if outer { m.call_line = 0 }
     m.calls -= 1
     for i in outs..m.outs.len() { if m.slot(m.outs[i].sym) is .Some(k) { m.outs[i].val = m.env[k].val } }
     m.env.truncate(top)
@@ -839,7 +865,7 @@ fn Make.part_id(mut m: Make, name: str, line: u32, inner: bool) -> u32 {
     }
     let id = m.scene.parts.len().to_u32()
     let thing = if nested { m.scene.parts[m.part.to_u64()].thing } else { id }
-    m.scene.parts.push(PartInfo { name: move full, thing, line, layer: m.layer })
+    m.scene.parts.push(PartInfo { name: move full, thing, line: if m.call_line == 0 { line } else { m.call_line }, layer: m.layer })
     id
 }
 

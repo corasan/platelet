@@ -109,9 +109,9 @@ part wall_ {
   box on=(2.7, 3.4, .72) size=(2.7, .44, .14) paint=blocks
 }
 for q in [1.4, 4.0] { pinnacle at=(q, 3.4) high=1.05 half=.18 tall=.6 }
-for q in [.55, 2.35] {
-  part tub { lathe on=(q, 1.85, 0) path=[(.22, 0), (.33, .40), (.38, .42), (.38, .52), (.30, .52)] paint=trim }
-  part tree_ { leaves on=(q, 1.85, .45) size=(.8, .8, 1.7) shape=cone count=520 leaf=1.4 paint=needles }
+for q in [.22, 2.62] {
+  loose { part tub { lathe on=(q, 2.1, 0) path=[(.22, 0), (.33, .40), (.38, .42), (.38, .52), (.30, .52)] paint=trim } }
+  part tree_ { leaves on=(q, 2.1, .45) size=(.8, .8, 1.7) shape=cone count=520 leaf=1.4 paint=needles }
 }
 bush at=(3.1, 2.7, 0) size=.75 bloom=red
 bush at=(3.75, 2.55, 0) size=.6 bloom=cream

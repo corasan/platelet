@@ -15,7 +15,12 @@ description: Draw or change pixel art for a game (props, people, buildings, tree
    For a building, follow "Detail" in `sprig guide`, and don't stop while a wall or a roof is still bare.
    Then put it beside art of the game that has the same kind and size: `sprig look NAME.sprig --like art/cottage.png`.
    Work on the red squares and on every line that doesn't say "alike", unless the difference is what you want.
-4. Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
+4. Put everything that could be carried away or that turns into `loose { }`, so that sprig tells you what runs into it.
+   Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
+   Then look for what no check knows. Go over all sides with `--dir` and `--near PART`, and ask of every rope, pole,
+   beam and tool: where does it begin, where does it end, what holds it, and could it move? A rope that ends in a
+   wheel is a mistake even when it only looks like that from one side. Never explain a note away, and don't
+   show the user a picture while one is left.
 5. Show the user the sheet early, before the details. For motion send `sprig gif NAME.sprig --pose walk`.
    When it is a matter of taste, let them choose: `sprig look NAME.sprig --vary roof=red,blue,thatch`.
 6. Export into the game, and commit the `.sprig` file beside it, because the pictures can always be made again:

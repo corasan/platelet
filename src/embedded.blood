@@ -374,13 +374,13 @@ paint soil_ = dirt color=dirt base=1
 paint hedge = plain color=leaf base=1.8 span=2.4
 paint logwood = wood color=wood base=1.6 rough=.8
 
-def barrel(at, size=1, lying=no) {
+def barrel(at, size=1, lying=no) { loose {
   place at=at scale=size turn=(lying ? 90 : 0, 0, 0) {
     part barrel { lathe on=(0, 0, 0) path=[(.25, 0), (.31, .18), (.335, .38), (.31, .60), (.25, .78), (.215, .78), (.215, .72)] paint=staves }
     part hoops { for h in [(.285, .10), (.332, .28), (.332, .50), (.285, .69)] { ring at=(0, 0, h.y) r=h.x thick=.02 paint=iron } }
   }
-}
-def crate(at, size=.6, turn=0) {
+} }
+def crate(at, size=.6, turn=0) { loose {
   place at=at turn=(0, 0, turn) {
     part crate { box on=(0, 0, 0) size=(size * .94, size * .94, size * .9) paint=board_ }
     part crate_edge {
@@ -391,45 +391,45 @@ def crate(at, size=.6, turn=0) {
       } }
     }
   }
-}
-def sack(at, size=.5, turn=0) {
+} }
+def sack(at, size=.5, turn=0) { loose {
   place at=at turn=(0, 0, turn) scale=size {
     part sack {
       lathe on=(0, 0, 0) path=[(.42, 0), (.56, .15), (.55, .5), (.38, .85), (.13, 1.0), (.12, 1.06), (.22, 1.22)] paint=sackcloth
       ring at=(0, 0, 1.03) r=.13 thick=.035 paint=leather
     }
   }
-}
+} }
 def sacks(at) {
   sack at=at size=.52
-  sack at=(at + (.45, .22, 0)) size=.46 turn=40
-  sack at=(at + (.2, -.3, 0)) size=.58 turn=80
+  sack at=(at + (.50, .24, 0)) size=.46 turn=40
+  sack at=(at + (.22, -.56, 0)) size=.58 turn=80
 }
-def bench(at, turn=0, long=1.5) {
+def bench(at, turn=0, long=1.5) { loose {
   place at=at turn=(0, 0, turn) { part bench {
     box at=(0, 0, .46) size=(.36, long, .07) paint=timber
     for e in [-1, 1] { box on=(0, e * long * .38, 0) size=(.28, .09, .44) paint=timber }
     beam from=(0, -long * .38, .22) to=(0, long * .38, .22) size=(.06, .08) paint=timber
   } }
-}
+} }
 def bush(at, size=.8, bloom=none, dense=1) {
   part bush {
     leaves on=at size=(size, size, size * .85) count=(260 * dense * size) leaf=2 paint=hedge
     if bloom != none { leaves on=(at + (0, 0, size * .1)) size=(size * 1.04, size * 1.04, size * .82) count=(34 * size) leaf=1 fill=.05 paint=bloom }
   }
 }
-def pot(at, size=.5, bloom=none) {
+def pot(at, size=.5, bloom=none) { loose {
   part pot { lathe on=at path=[(size * .28, 0), (size * .42, size * .62), (size * .50, size * .64), (size * .50, size * .78), (size * .40, size * .78), (size * .38, size * .7)] paint=clay }
   bush at=(at + (0, 0, size * .6)) size=(size * 1.25) bloom=bloom
-}
-def logs(at, turn=0, long=1.0, rows=3) {
+} }
+def logs(at, turn=0, long=1.0, rows=3) { loose {
   place at=at turn=(0, 0, turn) { part logs {
     for r in 0..rows { for i in 0..(rows + 1 - r) {
       let q = (i - (rows - r) / 2) * .23
       can from=(-long / 2 + rand(r, i) * .08, q, .115 + r * .195) to=(long / 2 + rand(i, r) * .08, q, .115 + r * .195) r=(.10 + rand(i, r, 3) * .018) paint=logwood
     } }
   } }
-}
+} }
 # Climbing leaves on a wall. `at` is the foot of the wall, and x points away from it after `turn`.
 def ivy(at, turn=0, wide=1.4, high=3, bloom=none, seed=1) {
   place at=at turn=(0, 0, turn) { part ivy {
@@ -454,7 +454,7 @@ paint awning = cloth color=cream also=red base=3 rough=.3 stripe=.28
 paint worn = wood color=wood base=2.1 rough=.8
 paint spoke = wood color=oak base=2.1 rough=.7
 
-def basket(at, size=.5, fruit=redfruit, seed=1) {
+def basket(at, size=.5, fruit=redfruit, seed=1) { loose {
   part basket {
     lathe on=at path=[(size * .32, 0), (size * .46, size * .34), (size * .50, size * .46), (size * .43, size * .46), (size * .40, size * .38)] paint=wicker
     for h in [.12, .27, .44] { ring at=(at + (0, 0, size * h)) r=(size * (.37 + h * .27)) thick=(size * .035) paint=hemp }
@@ -464,16 +464,16 @@ def basket(at, size=.5, fruit=redfruit, seed=1) {
     let far = size * .36 * sqrt((i + .3) / 15)
     ball at=(at + (cos(a) * far, sin(a) * far, size * (.47 + .12 * (1 - i / 15) + .05 * rand(seed, i)))) r=(size * (.095 + .03 * rand(seed, i, 2))) paint=fruit
   } } }
-}
-def pumpkin(at, size=.4, seed=1) {
+} }
+def pumpkin(at, size=.4, seed=1) { loose {
   part pumpkin {
     for i in 0..8 { let a = i * 45 + seed * 17
       ball at=(at + (cos(a) * size * .24, sin(a) * size * .24, size * .36)) r=(size * .27, size * .27, size * .36) paint=gourd }
     rod from=(at + (0, 0, size * .62)) to=(at + (size * .07, size * .05, size * .86)) r=(size * .06) r2=(size * .04) paint=barkgray
   }
-}
+} }
 # A cartwheel that stands across y, like on a cart. `turn` rolls it.
-def cartwheel(at, r=.55, spokes=10, turn=0, thick=.07) {
+def cartwheel(at, r=.55, spokes=10, turn=0, thick=.07) { loose {
   place at=at turn=(90, 0, 0) { place turn=(0, 0, turn) {
     part wheel {
       ring at=(0, 0, 0) r=(r - thick * .6) thick=(thick * .62) paint=spoke
@@ -484,9 +484,9 @@ def cartwheel(at, r=.55, spokes=10, turn=0, thick=.07) {
       can from=(0, 0, -thick * 1.6) to=(0, 0, thick * 1.6) r=(r * .08) paint=iron
     }
   } }
-}
+} }
 # Striped cloth on two rows of poles. x is the long side, and the low edge looks to +y.
-def awning_on(at, long=2.6, deep=1.6, high=2.5, low=1.95, cloth_=awning, turn=0, front=yes, back=yes) {
+def awning_on(at, long=2.6, deep=1.6, high=2.5, low=1.95, cloth_=awning, turn=0, front=yes, back=yes) { loose {
   place at=at turn=(0, 0, turn) {
     part poles { for e in [-1, 1] {
       if back { rod from=(e * (long / 2 - .08), -deep / 2 + .06, 0) to=(e * (long / 2 - .08), -deep / 2 + .06, high) r=.04 paint=timber }
@@ -500,9 +500,9 @@ def awning_on(at, long=2.6, deep=1.6, high=2.5, low=1.95, cloth_=awning, turn=0,
       for i in 0..(long / .28) { box at=(-long / 2 + .14 + i * .28, deep / 2 + .05, low - .10 - .02 * rand(i)) size=(.265, .025, .26) round=.01 turn=((rand(i, 2) - .5) * 14 + 4, 0, 0) paint=cloth_ }
     }
   }
-}
+} }
 # A market stall. goods are paints of fruit, from left to right.
-def stall(at, turn=0, long=2.6, cloth_=awning, goods=[redfruit, greenfruit, goldfruit, gourd]) {
+def stall(at, turn=0, long=2.6, cloth_=awning, goods=[redfruit, greenfruit, goldfruit, gourd]) { loose {
   place at=at turn=(0, 0, turn) {
     awning_on at=(0, 0, 0) long=long cloth_=cloth_
     part counter {
@@ -519,9 +519,9 @@ def stall(at, turn=0, long=2.6, cloth_=awning, goods=[redfruit, greenfruit, gold
       crate at=(x + .04, -.08, .88) size=.3 turn=(rand(i, 4) * 20 - 10)
     }
   }
-}
+} }
 # Two wheels, a bed of boards and two shafts that rest on the ground.
-def cart(at, turn=0, load=hay) {
+def cart(at, turn=0, load=hay) { loose {
   place at=at turn=(0, 0, turn) {
     for e in [-1, 1] { cartwheel at=(0, e * .66, .55) r=.55 turn=(e * 9) }
     part cart {
@@ -541,7 +541,7 @@ def cart(at, turn=0, load=hay) {
       ball at=(-.05, 0, .95) r=(.8, .46, .34) paint=straw
     } }
   }
-}
+} }
 # A fence of rough stakes along x.
 def paling(at, long=3, high=1, turn=0, seed=1) {
   place at=at turn=(0, 0, turn) { part paling {
@@ -1148,7 +1148,7 @@ def oriel(y=0, z=3, wide=1.5, high=2.2, deep=.7, glass=burning, wall=blocks, fra
 }
 
 # A raven that sits and watches. x is where it looks.
-def raven_(at, turn=0, size=.5) {
+def raven_(at, turn=0, size=.5) { loose {
   place at=at turn=(0, 0, turn) scale=size { part raven {
     ball at=(0, 0, .34) r=(.36, .19, .22) turn=(0, -28, 0) paint=night
     ball at=(.30, 0, .62) r=.155 paint=night
@@ -1156,7 +1156,7 @@ def raven_(at, turn=0, size=.5) {
     box at=(-.42, 0, .17) size=(.44, .15, .06) turn=(0, -24, 0) paint=night
     for e in [-1, 1] { rod from=(.04, e * .07, .16) to=(.06, e * .07, 0) r=.025 paint=iron }
   } }
-}
+} }
 "##
 const BUILT_7: str = r##"# Trees, bushes, rocks and grass. Sizes are in units of the style.
 #
@@ -1329,6 +1329,12 @@ Everywhere: `on=` puts the foot there, `at=` the middle. `turn=30` or `turn=x,y,
 with `side` as 1 and -1.
 `part name { }` is a thing with its own outline and name in the notes. `layer name { }` also becomes
 a sprite of its own, so that a game can swap it (sword, hat).
+
+`loose { }` holds something that somebody could carry away or that turns: a barrel, a tool, a mill wheel.
+Nothing may run into it, and every look tells you when something does. The things of `clutter` are loose already.
+Put your own into it as well: `loose { part anvil { ... } }`. The part around a `loose` may hold it, like an
+axle its wheel. If it belongs in another part, name that one: `loose meets=water { part millwheel { ... } }`.
+What hangs on a rope is looked at without it. Two parts of a building may always share room.
 
 ## Color
 `paint=red` takes a ramp of the style: six steps from dark (0) to light (5). The light picks the step.

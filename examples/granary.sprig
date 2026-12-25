@@ -25,7 +25,7 @@ part steps {
   for i in 0..4 { box at=(-.3, 2.25 + i * .28, .62 - i * .17) size=(1.1, .30, .07) paint=boards }
   for x in [-.8, .2] { beam from=(x, 2.1, .72) to=(x, 3.3, .02) size=(.08, .14) paint=timber }
 }
-part sacks {
+loose { part sacks {
   paint cloth_ = cloth color=sack base=2.6 rough=.4
   for p in [(-3.2, 1.6, 0), (-3.0, 2.1, 0), (2.2, 2.9, 0)] { ball on=p r=(.24, .22, .36) paint=cloth_ }
-}
+} }

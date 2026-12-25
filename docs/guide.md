@@ -52,6 +52,12 @@ with `side` as 1 and -1.
 `part name { }` is a thing with its own outline and name in the notes. `layer name { }` also becomes
 a sprite of its own, so that a game can swap it (sword, hat).
 
+`loose { }` holds something that somebody could carry away or that turns: a barrel, a tool, a mill wheel.
+Nothing may run into it, and every look tells you when something does. The things of `clutter` are loose already.
+Put your own into it as well: `loose { part anvil { ... } }`. The part around a `loose` may hold it, like an
+axle its wheel. If it belongs in another part, name that one: `loose meets=water { part millwheel { ... } }`.
+What hangs on a rope is looked at without it. Two parts of a building may always share room.
+
 ## Color
 `paint=red` takes a ramp of the style: six steps from dark (0) to light (5). The light picks the step.
 ```sprig

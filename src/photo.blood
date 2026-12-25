@@ -205,7 +205,8 @@ fn Scene.band(s: Scene, rig: Rig, cam: Camera, layer: u32, w: i32, h: i32, ax: i
     out
 }
 
-/// Draws 16 samples together. A pixel is there when half of them are.
+/// Draws 16 samples together. A pixel is there when half of them are, or a third of them for a rope:
+/// where it passes between two pixels it covers neither by half, and would fall apart into dashes.
 fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: Vec<u32>) -> Cell4 {
     let none = v3(0.0, 0.0, 0.0)
     let count: f32 = 0.0
@@ -246,12 +247,18 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: V
             if away < least { least = away; best = p }
         }
     }
-    if count < 7.5 { return Cell4 { px: blank_px(), sun: none, sky: none, lamp: 0.0 } }
+    if count < (if s.is_line(best) { 4.5f32 } else { 7.5 }) { return Cell4 { px: blank_px(), sun: none, sky: none, lamp: 0.0 } }
     let k = 1.0 / count
     best.n = n.unit()
     best.depth = depth
     best.ao = ao * k
     Cell4 { px: best, sun: sun.mul(k), sky: sky.mul(k), lamp: clampf(lamp * k * 0.25, 0.0, 1.0).sqrt() }
+}
+
+fn Scene.is_line(s: Scene, p: Px) -> bool {
+    if p.solid == NONE { return false }
+    let q = s.prims[s.solids[p.solid.to_u64()].first.to_u64()]
+    q.form == .Rod && s.paints[q.paint.to_u64()].look != .Bark && q.half.x.max(q.half.y) * q.spot.s * s.style.scale < 0.8
 }
 
 fn Scene.is_stained(s: Scene, p: Px) -> bool { p.solid != NONE && s.paints[s.prims[s.solids[p.solid.to_u64()].first.to_u64()].paint.to_u64()].look == .Stained }

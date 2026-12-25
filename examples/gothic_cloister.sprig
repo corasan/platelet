@@ -136,7 +136,7 @@ place at=(0, yf + .17, 0) turn=90 { for y in [-s / 2, s / 2] { wall_lamp y=y z=2
 bench at=(-long / 2 + s * .5, yf - .75, .2) turn=90
 if great { place at=(0, yf + .17, 0) turn=90 { for y in [-1.5 * s, 1.5 * s] { flag y=y z=(low + .1) wide=.4 long=1.5 } } }
 for x in [-2.5, 2.5] {
-  part bed { box on=(x, 3.05, 0) size=(1.35, .7, .26) paint=bonefoot }
+  loose { part bed { box on=(x, 3.05, 0) size=(1.35, .7, .26) paint=bonefoot } }
   bush at=(x - .33, 3.05, .16) size=.62 bloom=red
   bush at=(x + .30, 3.05, .16) size=.58 bloom=cream
 }
@@ -154,5 +154,5 @@ place at=(3.95, 2.75, 0) {
 }
 ivy at=(long / 2, y0 + 1.15, 0) wide=1.0 high=(great ? 4.2 : 2.9) seed=3
 ivy at=(-long / 2, y0 + .9, 0) turn=180 wide=1.2 high=(great ? 4.4 : 3) seed=5
-barrel at=(4.75, -.2, 0) size=.85
+barrel at=(4.88, -.2, 0) size=.85
 crate at=(4.8, -.95, 0) size=.5 turn=10

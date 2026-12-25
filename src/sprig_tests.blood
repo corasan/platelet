@@ -177,3 +177,34 @@ test "letters outside of ASCII and escapes survive JSON" {
     let j = Json.read("{\"a\":\"M\\u00fcller\\n\\\"x\\\" ü\",\"b\":[1,{\"c\":true}]}")?
     assert (j.word(j.root(), "a") ?? "") == "Müller\n\"x\" ü"
 }
+
+test "a rope that ends in a wheel is found, and so are things inside each other" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        // A sack on a hoist, hanging into a mill wheel.
+        let mill = """
+            style sunlit
+            use clutter
+            part wall { box on=(0, 0, 0) size=(2, 2, 6) paint=boards }
+            part hoist {
+              box at=(1.7, 0, 5.8) size=(1.6, .16, .18) paint=boards
+              rod from=(2.3, 0, 5.7) to=(2.3, 0, HIGH) r=.018 paint=red
+              ball at=(2.3, 0, HIGH - .25) r=.27 paint=cream
+            }
+            part wheel_ { can from=(1.6, 0, 1.5) to=(2.6, 0, 1.5) r=1.5 paint=boards }
+            """
+        put("bad.sprig", mill.replace("HIGH", "3.1"))
+        let bad = say("check bad.sprig")
+        assert bad.contains("what hangs on 'hoist' (line 4) runs into 'wheel_' (line 9)")
+        put("good.sprig", mill.replace("HIGH", "3.9"))
+        assert !say("check good.sprig").contains("runs into")
+        // Things out of a kit know that they are loose, and are named by the line that called them.
+        put("yard.sprig", "style sunlit\nuse clutter\npart wall { box on=(0, 0, 0) size=(1, 2, 2) paint=boards }\nbarrel at=(.6, 0, 0)\nbarrel at=(2, 0, 0)\ncrate at=(2.3, 0, 0)\nbarrel at=(.84, 1.5, 0)\n")
+        let yard = say("check yard.sprig")
+        assert yard.contains("'barrel' (line 4) runs into 'wall' (line 3)")
+        assert yard.contains("'barrel' (line 5) runs into 'crate' (line 6)")
+        assert !yard.contains("(line 7)")
+        // Whatever belongs together can say so, even with a word that means something else, like frame.
+        put("axle.sprig", "style sunlit\npart frame { box on=(0, 0, 0) size=(1, 1, 1) paint=boards }\nloose meets=frame { part tyre { ball at=(.6, 0, .5) r=.4 paint=red } }\n")
+        assert !say("check axle.sprig").contains("runs into")
+    }
+}
