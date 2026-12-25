@@ -1,0 +1,57 @@
+/// How long an agent waits. Every row is the middle one of nine runs, with all cores and with one core.
+/// Run it from the top folder, after tools/build.sh: blood run tools/bench.blood
+/// The sheet compares with the last look, so the edit really changes pixels: the hair color takes turns.
+namespace bench
+
+const PERSON: str = "/tmp/bench_person.platelet"
+
+fn person(hair: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.write_text(PERSON, "style forest\nuse folk\nfolk_poses\nfolk hair=$hair cut=long shirt=moss trousers=leather\n")?
+}
+
+/// Milliseconds for one run, with the start of the program and the writing of the files.
+fn once(args: str, one_core: bool) -> f64 needs { std.sys.Process, std.sys.Clock } fails { std.sys.IoError } {
+    let line = "${if one_core { "taskset -c 0 " } else { "" }}build/platelet $args"
+    let words = line.split(" ")
+    let cmd = std.sys.command(words[0])
+    for w in words[1..words.len()] { std.sys.arg(mut cmd, w) }
+    let start = std.sys.Clock.now()
+    std.sys.Process.run_status(cmd)?
+    (std.sys.Clock.now() - start).to_f64() / 1000000.0
+}
+
+fn row(name: str, args: str) needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError } {
+    let line = name.clone()
+    while line.len() < 44 { line.push(" ") }
+    for one_core in [false, true] {
+        let times: Vec<f64> = []
+        for i in 0..9 {
+            person(if i % 2 == 0 { "brown" } else { "red" })?
+            times.push(once(args, one_core)?)
+        }
+        times.sort_by() { a, b => a.cmp(b) }
+        let ms = "${times[4].round().to_u64()} ms"
+        while ms.len() < 12 { ms = " $ms" }
+        line.push(ms)
+    }
+    std.sys.Stdio.write_out("$line\n")?
+}
+
+fn bench() needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let forest = ""
+    for e in std.sys.Fs.list("examples")? {
+        if std.sys.Fs.read_text("examples/${e.name}")?.contains("style forest") { forest.push(" examples/${e.name}") }
+    }
+    std.sys.Stdio.write_out("                                               all cores    one core\n")?
+    row("look at a prop (chest)", "look examples/chest.platelet")?
+    row("look at a house (cottage)", "look examples/cottage.platelet")?
+    row("change the hair, see 8 sides and 4 poses", "look $PERSON")?
+    row("change the hair, export all 272 sprites", "export $PERSON --to atlas --out /tmp/bench_atlas")?
+    row("GIF of a walk from 8 sides", "gif $PERSON --pose walk --dir all")?
+    row("check the examples in the style forest", "check$forest")?
+}
+
+pub fn main() -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Clock, std.sys.Stdio } {
+    bench() catch { _ => { std.sys.Stdio.eprintln("bench: run tools/build.sh first, and start this from the top folder"); return 1 } }
+    0
+}

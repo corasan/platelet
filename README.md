@@ -27,7 +27,7 @@ It has no dependencies, needs no graphics card, and is a single file of about 2 
 
 ## Install
 
-With [Blood](https://blood-lang.org) 0.0.22 and Python 3:
+With [Blood](https://blood-lang.org) 0.0.22 and clang:
 
 ```
 curl -fsSL https://blood-lang.org/install.sh -o install.sh && sh install.sh --version 0.0.22
@@ -42,17 +42,17 @@ Agents can use it in two ways:
 
 ## How long an agent waits
 
-`tools/bench.sh` measures this. These numbers are from a cloud container with an Intel Xeon at 2.3 GHz, the
+`tools/bench.blood` measures this. These numbers are from a cloud container with an Intel Xeon at 2.3 GHz, the
 middle one of nine runs each, with the start of the program and the writing of the files.
 
 | | four cores | one core |
 |---|---|---|
-| look at a prop (chest) | 13 ms | 15 ms |
-| look at a simple house (cottage) | 415 ms | 1044 ms |
-| change the hair, see 8 sides and 4 poses | 56 ms | 100 ms |
-| change the hair, export all 272 sprites | 138 ms | 361 ms |
-| GIF of a walk from 8 sides | 89 ms | 170 ms |
-| check the examples in the style forest | 754 ms | 1759 ms |
+| look at a prop (chest) | 12 ms | 14 ms |
+| look at a simple house (cottage) | 342 ms | 985 ms |
+| change the hair, see 8 sides and 4 poses | 48 ms | 91 ms |
+| change the hair, export all 272 sprites | 121 ms | 353 ms |
+| GIF of a walk from 8 sides | 86 ms | 168 ms |
+| check the 7 examples in the style forest | 186 ms | 197 ms |
 
 The style `sunlit` takes longer because of its light (see below). A look with all four sides and four cores takes 0.6 s for the
 market or the wagon, 2 to 2.5 s for the watermill, and about 4 s for the ruin with its oak or for a gothic house.

@@ -1,7 +1,10 @@
 #!/bin/sh
 # Checks and builds build/platelet. Prints nothing when all is well.
+# With a target it builds for another system: tools/build.sh x86_64-unknown-linux-musl
 set -e
+cd "$(dirname "$0")/.."
 export PATH="$HOME/.blood/bin:$PATH"
-python3 tools/embed.py >/dev/null
-blood check 2>&1 | grep -v "^ok" | head -${LINES_MAX:-40}
-blood build --release -o build/platelet 2>&1 | grep -v "^ok" | tail -5
+quiet() { said=$("$@" 2>&1) || { printf '%s\n' "$said" | grep -v "^ok" | head -"${LINES_MAX:-40}"; exit 1; }; }
+quiet blood run tools/embed.blood
+quiet blood check
+quiet blood build --release ${1:+--target "$1"} -o build/platelet
