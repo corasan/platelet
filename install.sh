@@ -24,7 +24,7 @@ main() {
         "Linux x86_64" | "Linux amd64") name=platelet-linux-x64 ;;
         "Linux aarch64" | "Linux arm64") name=platelet-linux-arm64 ;;
         "Darwin arm64") name=platelet-macos-arm64 ;;
-        "Darwin x86_64") name=platelet-macos-x64 ;;
+        "Darwin x86_64") fail "Intel Macs are not supported, because Blood does not fully support them yet" ;;
         *) fail "there is no download for $system $chip. To build it yourself: https://github.com/corasan/platelet#build-it-yourself" ;;
     esac
 

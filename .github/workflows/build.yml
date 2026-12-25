@@ -30,10 +30,10 @@ jobs:
       matrix:
         include:
           # musl puts the C library into the program, so it runs on every Linux.
-          - { name: linux-x64, on: ubuntu-24.04, target: x86_64-unknown-linux-musl, test: true }
-          - { name: linux-arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, test: true }
-          - { name: macos-arm64, on: macos-15, target: "", test: true }
-          - { name: macos-x64, on: macos-15, target: macos-x64, test: false, lto: full }
+          - { name: linux-x64, on: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { name: linux-arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          # No Intel Macs: with Blood 0.0.22 the program starts there, but can't make a folder.
+          - { name: macos-arm64, on: macos-15, target: "" }
     steps:
       - uses: actions/checkout@v7
       - name: A tag has to fit the version in package.blood
@@ -49,13 +49,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-dev
       - run: tools/build.sh ${{ matrix.target }}
-        env:
-          # Empty means Blood's default. For Intel Macs that doesn't compile with Blood 0.0.22.
-          BLOOD_LTO: ${{ matrix.lto }}
       - name: The packed styles, kits and guide have to be committed
         run: git diff --exit-code
-      - if: matrix.test
-        run: blood test
+      - run: blood test
       - run: tools/pack.sh ${{ matrix.name }}
       - uses: actions/upload-artifact@v7
         with:
@@ -76,7 +72,6 @@ jobs:
           - { name: linux-x64, on: ubuntu-22.04 }
           - { name: linux-arm64, on: ubuntu-22.04-arm }
           - { name: macos-arm64, on: macos-15 }
-          - { name: macos-x64, on: macos-15-intel }
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
