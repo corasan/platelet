@@ -1,4 +1,4 @@
-# Tests every change, and builds the downloads. A tag such as v0.1.0 also makes a release out of them.
+# Tests every change, and builds the downloads. A tag such as v0.1.0 also puts them into a release.
 name: build
 
 on:
@@ -118,11 +118,15 @@ jobs:
           pattern: platelet-*
           path: dist
           merge-multiple: true
+      # The release may be there already, when somebody made the tag on the releases page.
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
           cd dist
           sha256sum *.tar.gz > SHA256SUMS
           cat SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --title "platelet ${GITHUB_REF_NAME#v}" --generate-notes *.tar.gz SHA256SUMS
+          gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "platelet ${TAG#v}" --generate-notes
+          gh release upload "$TAG" *.tar.gz SHA256SUMS --clobber

@@ -130,8 +130,9 @@ blood test
 ./build/platelet check examples/*.platelet
 ```
 
-GitHub builds and tests every push. A release is a tag with the version from `package.blood`:
-`git tag v0.1.0 && git push origin v0.1.0`
+GitHub builds and tests every push. For a release, raise the version in `package.blood`, run `tools/build.sh`, and make a
+[release](https://github.com/corasan/platelet/releases/new) with that version as the tag, such as `v0.1.0`. GitHub then adds the
+downloads to it, which takes about five minutes.
 
 ## License
 
