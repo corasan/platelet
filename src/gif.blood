@@ -156,7 +156,7 @@ pub fn gif(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { O
     for f in 0..n {
         let row: Vec<Board> = []
         for s in 0..sides.len() { row.push(boards[s * n + f].clone()) }
-        frames.push(row_of(row, [], 4))
+        frames.push(row_of(row, [], (boards[0].w.to_i32() + 8) * 4))
     }
     let out = if o.out.is_empty() { "out/$name.$pose.gif" } else { o.out.clone() }
     let bytes = gif_of(frames, plan.poses[k].fps)

@@ -494,7 +494,7 @@ def folk(
           let locks = cut == messy ? locks_messy : cut == long ? locks_long : cut == short ? locks_short : locks_swept
           for sd in [-1, 1] { rod from=(-.06, sd * .130, .07) to=(-.085, sd * .172, -.030) r=.052 r2=.010 paint=p_hair }
           for i in 0..len(locks) {
-            part "lock$i" { rod from=locks[i][0] to=locks[i][1] r=.052 r2=.010 paint=p_hair }
+            part "lock$i" { rod from=locks[i][0] to=(locks[i][1] + (0, 0, k < px * 50 ? .05 : 0)) r=.052 r2=.010 paint=p_hair }
           }
         }
       }
@@ -564,13 +564,13 @@ def folk(
 def folk_face(eyes, skin, beard, tiny) {
   key K=[ink,0] W=[steel,5] B=[eyes,2] D=[skin,2] M=[skin,1]
   if tiny {
-    if dir == s { stamp face on=head x=-3 y=1 {
+    if dir == s { stamp face on=head x=-3 y=2 {
       | K...K
     } }
-    if dir == se || dir == sw { stamp face on=head x=-1 y=1 flip=(dir == sw) {
+    if dir == se || dir == sw { stamp face on=head x=-1 y=2 flip=(dir == sw) {
       | K..K
     } }
-    if dir == e || dir == w { stamp face on=head x=2 y=1 flip=(dir == w) {
+    if dir == e || dir == w { stamp face on=head x=2 y=2 flip=(dir == w) {
       | K
     } }
   } else {
@@ -707,7 +707,127 @@ const BUILT_6: str = r##"# Somebody to stand beside things, so that you see how 
 use folk
 folk hair=brown shirt=red trousers=coal
 "##
-const BUILT_7: str = r##""##
+const BUILT_7: str = r##"# sprig on one page
+
+An asset is a small text file. sprig builds it out of shapes in 3D and draws it pixel by pixel in
+the style of a game, from every side and in every pose. You never count pixels, except in a stamp.
+
+    sprig new lantern --style forest      writes lantern.sprig to start from
+    sprig look lantern.sprig                   ONE picture with everything, in milliseconds
+    sprig guide forest                    the colors and paints of a style (also: sunlit, plain)
+    sprig guide folk                           what a kit can do (also: building, nature)
+
+Work like this: change one thing, look, read the notes, repeat. Show the user the sheet or
+`sprig gif` early, and `--vary roof=red,blue` when it is a matter of taste.
+
+## Space
+x is forward, y is left, z is up, and the ground is z=0. Points are `(1, 0, .5)` or `1,0,.5`.
+Sizes are `(x, y, z)`. The camera looks at the front (+x) and the left or right side of a prop.
+`person` is the height of a grown-up in this style, so `.5 * person` is a table in every style.
+
+## Shapes
+```sprig
+style forest
+part post { box on=(0, 0, 0) size=(.1, .1, .9) round=.02 taper=.7 paint=wood }
+part lamp {
+  box at=(.25, 0, .72) size=(.12, .12, .16) paint=glowglass
+  mirror { rod from=(.31, .06, .62) to=(.31, .06, .82) r=.012 paint=iron }
+}
+part arm { rod from=(0, 0, .86) to=(.25, 0, .86) r=.022 paint=iron }
+part hook { tube path=[(.25, 0, .86), (.27, 0, .83), (.25, 0, .80)] r=.012 paint=iron }
+```
+| shape | arguments |
+|---|---|
+| `box` | `size=x,y,z` `round=` `taper=.6` (smaller at the top) |
+| `ball` | `r=.2` or `r=x,y,z` |
+| `rod` (round ends), `can` (flat ends), `cone` | `from= to= r= r2=` or `h= r=` |
+| `ring` | `r= thick=` |
+| `prism` (a gable), `beam` | `size= ridge=x|y`, and for a beam `from= to= size=wide,thick` |
+| `tube` | `path=[points] r=.02` or `r=[.02, .01]` `bends=4` |
+| `leaves` | `size= count=200 leaf=2 fill=.35 shape=ball|cone`: a crown out of single leaves |
+
+Everywhere: `on=` puts the foot there, `at=` the middle. `turn=30` or `turn=x,y,z` in degrees,
+`blend=.03` melts into the shape before it, `paint=`.
+`cut box ...` takes away and `keep box ...` leaves only what is inside, both only in this block.
+`place at= turn= about= scale= { }` moves a group. `mirror { }` draws it on the left and the right,
+with `side` as 1 and -1.
+`part name { }` is a thing with its own outline and name in the notes. `layer name { }` also becomes
+a sprite of its own, so that a game can swap it (sword, hat).
+
+## Color
+`paint=red` takes a ramp of the style: six steps from dark (0) to light (5). The light picks the step.
+```sprig
+style sunlit
+paint oakwood = planks color=oak base=1.8 rough=.6 size=(.2, 2, .2)
+paint roofing = shingles color=tile also=moss moss=.2
+box on=0,0,0 size=(2, 2, 1.2) paint=oakwood
+prism on=(0, 0, 1.2) size=(2.4, 2.4, 1) paint=roofing
+```
+Materials: plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail
+dirt, and with their own light: glow crystal burning.
+`base` is the step in half light, `span` the contrast, `rough` the grain, `low`/`high` the limits,
+`also` a second ramp, `wear` and `moss` from 0 to 1, `size` one plank or stone.
+A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
+
+## Motion
+A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.
+```sprig
+style forest
+pose sway frames=8 fps=8
+pose open frames=4 loop=no
+let a = pose == sway ? 6 * wave(t) : 0
+place turn=(a, 0, 0) about=(0, 0, 1) { part sign { box at=(0, 0, .7) size=(.05, .5, .3) paint=wood } }
+part bar { rod from=(0, -.4, 1) to=(0, .4, 1) r=.025 paint=iron }
+```
+`wave(t)` is a sine. `keys(t, [0, 10, -5])` runs through values and back, `track(t, [...])` stops at the
+last. `knee(hip, foot, upper, lower, way)` finds the joint, `reach(from, to, most)` limits an arm.
+`mark hand at=p` puts a point into the export. With `foot=yes` sprig checks that it doesn't slide.
+Effects: `fx fire|smoke|sparks|splash|burst|slash|magic at= size=wide,tall color= count=`. They loop.
+
+## People, houses, trees
+```sprig
+style forest
+use folk
+folk_poses
+folk hair=blond cut=messy shirt=teal trousers=leather scarf=red
+layer sword { rod from=hand_r to=(hand_r + grip * .45) r=.02 r2=.008 paint=steel }
+```
+Every pose and side works at once. Gear goes on `hand_r hand_l head neck chest hip`; `grip` is the way
+the right hand points.
+
+## Pixels by hand
+For eyes, signs and marks. A stamp is tied to a point, so it follows every pose. Put `if dir == s`
+around it when it belongs to one side only (`dir` is s sw w nw n ne e se).
+```sprig
+style forest
+box on=0,0,0 size=(.4, .4, .5) paint=stone
+key K=[ink, 0] R=[red, 4] G=[fire, 5, glow]
+stamp rune at=(.2, 0, .3) x=-2 y=-2 {
+  | .R.
+  | RGR
+  | .R.
+}
+```
+
+## Words
+`let a = 1` makes a name, `a = 2` changes it. `param open = 0` can be set from outside (`--set open=1`).
+`if x > 1 { } else { }`, `for i in 0..5 { }`, `for p in [(1, 0, 0), (0, 1, 0)] { }`, `a ? b : c`.
+`def leg(x, high=1) { ... }` is a command of your own: `leg x=2`. `def half(x) = x / 2` is a function.
+`rand(i)` gives the same number from 0 to 1 every time, and `--seed` rolls again.
+sin cos (degrees) abs min max mix(a, b, t) clamp floor round sqrt smooth noise unit turnx turny turnz.
+
+## For the whole asset
+`expect height=60,70` complains when the size in pixels is off. `views 8` or `views 4` for the sides.
+`finish soft|inked|relight` when it should differ from the style. `floats` for things in the air.
+`shadow no`. `use other` takes in another file. A new style: `sprig learn mygame art/*.png`.
+
+## Into the game
+    sprig export lamp.sprig --to godot --out res/lamp      SpriteFrames, normal map, scene, script
+    sprig export lamp.sprig --to atlas --out assets        one atlas: sheet, data sheet, atlas.json
+    sprig export barn.sprig --to relight --out buildings   sun, sky and shadow in pictures of their own
+    sprig export lamp.sprig --to png --out sheets          one sheet and a JSON file for anything else
+Export again as often as you like. Files that did not change are left alone, so Godot imports nothing twice.
+"##
 
 pub fn built_in() -> Vec<Built> {
     [

@@ -1,0 +1,46 @@
+/// The help for the language, for styles and for kits.
+namespace sprig
+
+pub fn guide(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
+    if o.files.len() == 0 { return Answer { text: built_text("docs/guide") ?? "", pictures: [] } }
+    let name = base_name(o.files[0])
+    let found = find_file("", "use", name)
+    if find_file("", "style", name) is .Some(_) { found = .None }
+    let code = load_text("guide", if found is .Some(_) { "style plain\nuse $name\n" } else { "style $name\n" })?
+    if found is .Some((_, source)) {
+        let text = ""
+        let open = false
+        let said = ""
+        for line in source.split("\n") {
+            if open { text.push("$line\n"); if line.starts_with(")") { open = false }; continue }
+            if line.starts_with("# ") || line == "#" { said.push("$line\n"); continue }
+            if line.starts_with("def ") { text.push("$said$line\n"); open = line.ends_with("(") } else if text.is_empty() { text.push("$said") }
+            said = ""
+        }
+        return Answer { text: move text, pictures: [] }
+    }
+    let style = build(code.code, Ask { sets: [] })?.style
+    let text = "style ${style.name}: 1 unit is ${fmt1(style.scale.to_f64())} px, a person is ${fmt1(style.person.to_f64())} units tall\ncolors:"
+    for r in style.ramps { text.push(" ${r.name}") }
+    text.push("\npaints:")
+    let (_, source) = find_file("", "style", name) ?? ("", "")
+    for line in source.split("\n") {
+        if line.starts_with("paint ") { text.push(" ${line.split(" ")[1]}") }
+    }
+    let rows = style.ramps.len().to_i32()
+    let half = (rows + 1) / 2
+    let b = Board.new(760, (half * 22 + 44).to_u32(), PAPER)
+    b.write(12, 14, "COLORS OF ${style.name}", CHALK, 2)
+    for i in 0..style.ramps.len() {
+        let x = 12 + i.to_i32() / half * 376
+        let y = 40 + i.to_i32() % half * 22
+        b.write(x, y + 4, style.ramps[i].name, FAINT, 2)
+        let n = style.ramps[i].colors.len()
+        for k in 0..n { b.fill(x + 190 + k.to_i32() * 28, y, 28, 20, style.ramps[i].colors[k]) }
+    }
+    let out = "out/$name.colors.png"
+    let .Some(png) = b.png() else { fail wrong("the picture is too large") }
+    let _ = save(out, png)?
+    text.push("\npicture: $out\n")
+    Answer { text: move text, pictures: [out.clone()] }
+}

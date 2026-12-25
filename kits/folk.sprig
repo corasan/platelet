@@ -152,7 +152,7 @@ def folk(
           let locks = cut == messy ? locks_messy : cut == long ? locks_long : cut == short ? locks_short : locks_swept
           for sd in [-1, 1] { rod from=(-.06, sd * .130, .07) to=(-.085, sd * .172, -.030) r=.052 r2=.010 paint=p_hair }
           for i in 0..len(locks) {
-            part "lock$i" { rod from=locks[i][0] to=locks[i][1] r=.052 r2=.010 paint=p_hair }
+            part "lock$i" { rod from=locks[i][0] to=(locks[i][1] + (0, 0, k < px * 50 ? .05 : 0)) r=.052 r2=.010 paint=p_hair }
           }
         }
       }
@@ -222,13 +222,13 @@ def folk(
 def folk_face(eyes, skin, beard, tiny) {
   key K=[ink,0] W=[steel,5] B=[eyes,2] D=[skin,2] M=[skin,1]
   if tiny {
-    if dir == s { stamp face on=head x=-3 y=1 {
+    if dir == s { stamp face on=head x=-3 y=2 {
       | K...K
     } }
-    if dir == se || dir == sw { stamp face on=head x=-1 y=1 flip=(dir == sw) {
+    if dir == se || dir == sw { stamp face on=head x=-1 y=2 flip=(dir == sw) {
       | K..K
     } }
-    if dir == e || dir == w { stamp face on=head x=2 y=1 flip=(dir == w) {
+    if dir == e || dir == w { stamp face on=head x=2 y=2 flip=(dir == w) {
       | K
     } }
   } else {

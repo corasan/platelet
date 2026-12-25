@@ -8,7 +8,7 @@ const TOOLS: str = r##"[
 {"name":"check","description":"Lists only the defects of one or more files: stray pixels, hidden eyes, floating parts, sliding feet, loops that jump, weak contrast. Paths with spaces between them.","inputSchema":{"type":"object","properties":{"file":{"type":"string"}},"required":["file"]}},
 {"name":"export","description":"Writes what a game loads. to: godot (SpriteFrames, normal map and a scene), atlas (one sheet for all assets), relight (sun, sky and shadow apart), png (sheet and JSON). Files that did not change are left alone.","inputSchema":{"type":"object","properties":{"file":{"type":"string"},"to":{"type":"string","enum":["godot","atlas","sunlit","png"]},"out":{"type":"string","description":"Folder"}},"required":["file","to","out"]}},
 {"name":"learn","description":"Makes a style file from PNG sprites of a game: color ramps, size and outline.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"pictures":{"type":"string","description":"PNG paths with spaces between them"}},"required":["name","pictures"]}},
-{"name":"guide","description":"The whole language on one page: shapes, materials, kits, poses, effects. Read it once before you write a file.","inputSchema":{"type":"object","properties":{}}}
+{"name":"guide","description":"The whole language on one page: shapes, materials, kits, poses, effects. Read it once before you write a file. about: a style (forest, sunlit, plain) for its colors and paints, or a kit (folk, building, nature) for what it can do.","inputSchema":{"type":"object","properties":{"about":{"type":"string"}}}}
 ]"##
 
 pub fn serve() needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
@@ -91,7 +91,7 @@ fn content_of(a: Answer) -> str needs { std.sys.Fs } {
 fn call_tool(j: Json, name: str, args: u64) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     let list: Vec<str> = [name.clone()]
     if j.word(args, "name") is .Some(n) && name == "learn" { list.push(n) }
-    for key in ["file", "pictures"] {
+    for key in ["file", "about", "pictures"] {
         if j.word(args, key) is .Some(v) { for w in words_of(v) { list.push(w.clone()) } }
     }
     if j.word(args, "text") is .Some(t) {

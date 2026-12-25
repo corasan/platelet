@@ -14,7 +14,7 @@ const HELP: str = r##"sprig draws pixel art from small text files.
   sprig export FILE --to godot|atlas|relight|png --out FOLDER
   sprig learn NAME PNG...   makes a style file from pictures of a game
   sprig new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
-  sprig guide               the whole language on one page
+  sprig guide [NAME]        the whole language on one page, or one style or kit
   sprig mcp                 the same tools for agents, over standard input
 "##
 
@@ -52,7 +52,7 @@ pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         "learn" => learn(o)?,
         "new" => new_file(o)?,
         "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },
-        "guide" => Answer { text: built_text("docs/guide") ?? "", pictures: [] },
+        "guide" => guide(o)?,
         _ => {
             if args[0].ends_with(".sprig") { return look(read_options(args)?)? }
             fail wrong("there is no command '${args[0]}'${near_word(args[0], COMMANDS.split(" "))}. Commands: $COMMANDS")

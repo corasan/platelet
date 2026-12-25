@@ -279,14 +279,26 @@ fn stack(title: str, panels: [Panel]) -> Board {
     let x: i32 = 12
     let y: i32 = 44
     let tall: i32 = 0
+    // The column that is being filled: small panels go below each other beside a tall one.
+    let wide: i32 = 0
+    let deep: i32 = 0
     let far = text_width(title, 2) + 24
     for p in panels {
         let w = std.num.max(p.board.w.to_i32(), text_width(p.title, 2))
-        if x > 12 && x + w + 12 > WIDE { x = 12; y += tall + 14; tall = 0 }
-        spots.push((x, y))
-        x += w + 14
-        far = std.num.max(far, x - 2)
-        tall = std.num.max(tall, p.board.h.to_i32() + 22)
+        let h = p.board.h.to_i32() + 22
+        if wide > 0 && deep + h <= tall && x + std.num.max(w, wide) + 12 <= WIDE {
+            spots.push((x, y + deep))
+            wide = std.num.max(wide, w)
+        } else {
+            if wide > 0 { x += wide + 14 }
+            deep = 0
+            if x > 12 && x + w + 12 > WIDE { x = 12; y += tall + 14; tall = 0 }
+            spots.push((x, y))
+            wide = w
+        }
+        deep += h + 6
+        tall = std.num.max(tall, deep - 6)
+        far = std.num.max(far, x + wide + 12)
     }
     let b = Board.new(far.to_u32(), (y + tall + 12).to_u32(), PAPER)
     b.write(12, 14, title, CHALK, 2)
@@ -298,21 +310,35 @@ fn stack(title: str, panels: [Panel]) -> Board {
     b
 }
 
-/// Boards in one row, or in more rows when they don't fit.
-fn row_of(boards: [Board], names: [str], across: u64) -> Board {
-    let cw: i32 = 1
-    let ch: i32 = 1
-    for b in boards { cw = std.num.max(cw, b.w.to_i32()); ch = std.num.max(ch, b.h.to_i32()) }
-    let label = if names.len() > 0 { 18 } else { 0 }
-    for n in names { cw = std.num.max(cw, text_width(n, 2)) }
-    let n = std.num.max(std.num.min(boards.len(), across), 1)
-    let rows = (boards.len() + n - 1) / n
-    let out = Board.new(n.to_u32() * (cw + 4).to_u32(), rows.to_u32() * (ch + label + 4).to_u32(), PAPER)
+/// Boards beside each other with their feet on one line. When they don't fit, more rows follow.
+fn row_of(boards: [Board], names: [str], room: i32) -> Board {
+    let label: i32 = if names.len() > 0 { 18 } else { 0 }
+    let spots: Vec<(i32, i32)> = []
+    let first: u64 = 0
+    let x: i32 = 0
+    let y: i32 = 0
+    let far: i32 = 1
+    let tall: i32 = 0
+    for i in 0..=boards.len() {
+        let w = if i == boards.len() { 0 } else if names.len() > i { std.num.max(boards[i].w.to_i32(), text_width(names[i], 2)) } else { boards[i].w.to_i32() }
+        if i == boards.len() || (x > 0 && x + w > room) {
+            for k in first..i { let (sx, _) = spots[k]; spots[k] = (sx, y + tall - boards[k].h.to_i32()) }
+            y += tall + label + 6
+            if i == boards.len() { break }
+            first = i
+            x = 0
+            tall = 0
+        }
+        spots.push((x + (w - boards[i].w.to_i32()) / 2, 0))
+        tall = std.num.max(tall, boards[i].h.to_i32())
+        x += w + 8
+        far = std.num.max(far, x - 8)
+    }
+    let out = Board.new(far.to_u32(), std.num.max(y - 6, 1).to_u32(), PAPER)
     for i in 0..boards.len() {
-        let x = (i % n).to_i32() * (cw + 4)
-        let y = (i / n).to_i32() * (ch + label + 4)
-        out.paste(boards[i], x + (cw - boards[i].w.to_i32()) / 2, y + ch - boards[i].h.to_i32())
-        if names.len() > i { out.write(x + (cw - text_width(names[i], 2)) / 2, y + ch + 3, names[i], FAINT, 2) }
+        let (sx, sy) = spots[i]
+        out.paste(boards[i], sx, sy)
+        if names.len() > i { out.write(sx + (boards[i].w.to_i32() - text_width(names[i], 2)) / 2, sy + boards[i].h.to_i32() + 3, names[i], FAINT, 2) }
     }
     out
 }
@@ -417,8 +443,10 @@ pub fn Views.sheet(v: Views) -> Board {
     if v.sides.len() > 1 {
         let (w, h) = widest(v.all, v.sides)
         let across: u64 = if v.sides.len() > 4 && w * 8 > WIDE { 4 } else { 8 }
-        let z = fit(w * std.num.min(across, v.sides.len()).to_i32() + 40, h, WIDE - 24, 260, 3)
-        panels.push(Panel { title: "ALL SIDES ${z}X", board: row_of(lined_up(v.all, v.sides, z), v.side_names, across) })
+        let z = fit(w * std.num.min(across, v.sides.len()).to_i32() + 60, h, WIDE - 24, 260, 3)
+        let boards = lined_up(v.all, v.sides, z)
+        let room = (boards[0].w.to_i32() + 8) * across.to_i32()
+        panels.push(Panel { title: "ALL SIDES ${z}X", board: row_of(boards, v.side_names, room) })
     }
     for p in v.poses {
         let n = p.frames.len()
@@ -428,7 +456,7 @@ pub fn Views.sheet(v: Views) -> Board {
         let boards = lined_up(v.all, p.frames, z)
         let names: Vec<str> = []
         for i in 0..n { names.push("$i") }
-        let strip = row_of(boards, names, 12)
+        let strip = row_of(boards, names, WIDE - 24)
         if n == 1 { panels.push(Panel { title: p.name.clone(), board: move strip }); continue }
         // Below every frame stands what is new since the frame before. The first one closes the loop.
         let maps: Vec<Board> = []
@@ -438,7 +466,7 @@ pub fn Views.sheet(v: Views) -> Board {
             cell.paste(m, (cell.w.to_i32() - m.w.to_i32()) / 2, 0)
             maps.push(move cell)
         }
-        let below = row_of(maps, [], 12)
+        let below = row_of(maps, [], WIDE - 24)
         let both = Board.new(std.num.max(strip.w, below.w), strip.h + below.h, PAPER)
         both.paste(strip, 0, 0)
         both.paste(below, 0, strip.h.to_i32())
@@ -454,22 +482,22 @@ pub fn line_up(title: str, all: [Done], names: [str]) -> Board {
     let ground = in_game(all, group, false)
     let z = fit(ground.w.to_i32(), ground.h.to_i32(), WIDE - 24, 300, 2)
     panels.push(Panel { title: "GAME ${z}X", board: ground.zoomed(z) })
-    let w: i32 = 1
+    let w: i32 = 0
     let h: i32 = 1
     for d in all {
         let (l, u, r, dn) = d.shot.bounds(true)
-        w = std.num.max(w, l + r + 4)
+        w += l + r + 8
         h = std.num.max(h, u + dn + 4)
     }
-    let across = std.num.min(all.len(), 6)
-    let k = fit((w + 2) * across.to_i32(), h, WIDE - 40, 420, 6)
+    // Many pictures may take two rows, so that they are still large enough to judge.
+    let k = fit(w / (if all.len() > 4 { 2 } else { 1 }), h, WIDE - 80, 420, 6)
     let boards: Vec<Board> = []
     let shapes: Vec<Board> = []
     for d in all {
         boards.push(d.portrait(true, k, 2))
         shapes.push(d.shot.silhouette(std.num.max(k / 2, 1)))
     }
-    panels.push(Panel { title: "${k}X", board: row_of(boards, names, across) })
-    panels.push(Panel { title: "SHAPES", board: row_of(shapes, [], across * 2) })
+    panels.push(Panel { title: "${k}X", board: row_of(boards, names, WIDE - 24) })
+    panels.push(Panel { title: "SHAPES", board: row_of(shapes, [], WIDE - 24) })
     stack(title, panels)
 }
