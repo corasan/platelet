@@ -1,14 +1,103 @@
+/// Pixel art from small text files.
 namespace sprig
 
-pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+const HELP: str = r##"sprig draws pixel art from small text files.
+
+  sprig look FILE           one picture with everything: up close, in the game, all sides, motion, what changed
+       --pose walk          only this pose         --dir e      seen from another side
+       --set name=value     change a param         --seed 3     another roll of the dice
+       --vary name=a,b,c    tries side by side     --seeds 6    six rolls side by side
+       --with OTHER         put another asset beside it
+  sprig look A B C          a line-up on the same ground
+  sprig gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
+  sprig check FILE...       only the defects, no picture
+  sprig export FILE --to godot|atlas|relight|png --out FOLDER
+  sprig learn NAME PNG...   makes a style file from pictures of a game
+  sprig new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
+  sprig guide               the whole language on one page
+  sprig mcp                 the same tools for agents, over standard input
+"##
+
+pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     let args = std.os.args()
-    let l = load(args[0]) catch { e => { std.sys.Stdio.write_out("${e.file}:${e.line}: ${e.msg}\n")?; return } }
-    let from = std.perf.now_ns()
-    let s = build(l.code, Ask { sets: [] }) catch { e => { std.sys.Stdio.write_out("${e.file}:${e.line}: ${e.msg}\n")?; return } }
-    let shot = s.shoot(NONE)
-    std.sys.Stdio.write_out("${shot.frame.w}x${shot.frame.h} ${s.solids.len()} bodies ${(std.perf.now_ns() - from) / 1000} us\n")?
-    let bytes: Vec<u8> = []
-    for c in shot.argb { bytes.push((c >> 16 & 255).to_u8()); bytes.push((c >> 8 & 255).to_u8()); bytes.push((c & 255).to_u8()); bytes.push((c >> 24 & 255).to_u8()) }
-    let png = image.png_encode(image.Image { w: shot.frame.w, h: shot.frame.h, pixels: move bytes }) catch { _ => return }
-    std.sys.Fs.write("/tmp/a.png", png)?
+    let result: Result<Answer, Oops> = .Err(wrong(""))
+    provide { std.tasks.PoolTasks } { result = try run(args) }
+    match result {
+        .Ok(a) => {
+            std.sys.Stdio.write_out(a.text) catch { _ => return 1 }
+            if a.ok { 0 } else { 1 }
+        }
+        .Err(e) => {
+            let place = if e.file.is_empty() { "" } else if e.line == 0 { "${e.file}: " } else { "${e.file}:${e.line}: " }
+            std.sys.Stdio.write_out("$place${e.msg}\n") catch { _ => return 1 }
+            1
+        }
+    }
+}
+
+const COMMANDS: str = "look gif check export learn new guide mcp help"
+
+pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if args.len() == 0 { return Answer { text: HELP, pictures: [] } }
+    let o = read_options(args[1..args.len()])?
+    match args[0] {
+        "look" => look(o)?,
+        "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },
+        "guide" => Answer { text: built_text("docs/guide") ?? "", pictures: [] },
+        _ => {
+            if args[0].ends_with(".sprig") { return look(read_options(args)?)? }
+            fail wrong("there is no command '${args[0]}'${near_word(args[0], COMMANDS.split(" "))}. Commands: $COMMANDS")
+        }
+    }
+}
+
+fn whole(text: str, of: str) -> u32 fails { Oops } {
+    match try std.num.parse_f64(text) { .Ok(x) => x.max(0.0).to_u32(), .Err(_) => fail wrong("$of needs a number, not '$text'") }
+}
+
+/// The two sides of name=value.
+fn sides_of(text: str, of: str) -> (str, str) fails { Oops } {
+    let b: [u8] = text
+    for i in 0..b.len() { if b[i] == '=' && i > 0 { return (text[0..i].clone(), text[i + 1..b.len()].clone()) } }
+    fail wrong("$of needs name=value, not '$text'")
+}
+
+fn read_options(args: [str]) -> Options fails { Oops } {
+    let o = Options.new()
+    let i: u64 = 0
+    while i < args.len() {
+        let a = args[i].clone()
+        i += 1
+        if !a.starts_with("--") { o.files.push(a.clone()); continue }
+        if a == "--alone" { o.alone = true; continue }
+        let known = "--pose --dir --seed --seeds --set --vary --with --out --to --zoom --style --kind --alone"
+        if !known.contains(a) { fail wrong("there is no option '$a'${near_word(a, known.split(" "))}") }
+        if i >= args.len() { fail wrong("$a needs a value") }
+        let v = args[i].clone()
+        i += 1
+        match a {
+            "--pose" => o.pose = move v,
+            "--dir" => {
+                let .Some(d) = dir_index(v) else { fail wrong("--dir can be: s sw w nw n ne e se") }
+                o.dir = .Some(d)
+            }
+            "--seed" => o.seed = whole(v, a)?,
+            "--seeds" => o.seeds = whole(v, a)?,
+            "--zoom" => o.zoom = whole(v, a)?,
+            "--set" => {
+                let (name, value) = sides_of(v, a)?
+                o.sets.push(Setting { name: move name, value: move value, used: false })
+            }
+            "--vary" => {
+                let (name, value) = sides_of(v, a)?
+                o.vary.push(Vary { name: move name, values: [x.clone() for x in value.split(",")] })
+            }
+            "--with" => o.with.push(move v),
+            "--out" => o.out = move v,
+            "--to" => o.to = move v,
+            "--style" => o.style = move v,
+            _ => o.kind = move v,
+        }
+    }
+    o
 }

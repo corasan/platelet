@@ -1,0 +1,14 @@
+/// Pictures as files.
+namespace sprig
+
+pub fn png_of(w: u32, h: u32, move rgba: Vec<u8>) -> Vec<u8> fails { Oops } {
+    image.png_encode(image.Image { w, h, pixels: move rgba }) catch { _ => fail Oops { file: "", line: 0, msg: "I can't pack a picture of $w by $h pixels" } }
+}
+
+/// The picture of a sprite, see-through around it.
+pub fn argb_png(w: u32, h: u32, argb: [u32]) -> Vec<u8> fails { Oops } {
+    let bytes: Vec<u8> = []
+    bytes.reserve(argb.len() * 4)
+    for c in argb { bytes.push((c >> 16 & 255).to_u8()); bytes.push((c >> 8 & 255).to_u8()); bytes.push((c & 255).to_u8()); bytes.push((c >> 24 & 255).to_u8()) }
+    png_of(w, h, move bytes)?
+}

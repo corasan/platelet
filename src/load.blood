@@ -2,7 +2,13 @@
 /// where the command runs, then in the ones that came with the program.
 namespace sprig
 
-pub struct Loaded { code: Code, names: Vec<str>, texts: Vec<str> }
+pub struct Loaded {
+    code: Code,
+    /// Every file that was read, and what stood in it.
+    names: Vec<str>,
+    texts: Vec<str>,
+    style: str,
+}
 
 fn folder_of(path: str) -> str {
     let b: [u8] = path
@@ -62,6 +68,7 @@ fn Loaded.pull(mut l: Loaded, path: str, text: str) needs { std.sys.Fs } fails {
                 fail Oops { file: path.clone(), line: line_no, msg: "I can't find the $kind '$name'${near_word(name, known)}. Built in: ${std.text.join(known, " ")}" }
             }
             let (place, body) = got
+            if kind == "style" { l.style = name.clone() }
             l.pull(place, body)?
         }
     }
@@ -76,7 +83,7 @@ pub fn load(path: str) -> Loaded needs { std.sys.Fs } fails { Oops } {
 }
 
 pub fn load_text(path: str, text: str) -> Loaded needs { std.sys.Fs } fails { Oops } {
-    let l = Loaded { code: Code.new(), names: [], texts: [] }
+    let l = Loaded { code: Code.new(), names: [], texts: [], style: "plain" }
     l.pull(path, text)?
     l
 }

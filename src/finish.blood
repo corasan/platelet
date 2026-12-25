@@ -168,6 +168,7 @@ fn Scene.pin_stamps(s: Scene, mut shot: Shot, cam: Camera, layer: u32) {
     for k in 0..s.stamps.len() {
         let st = s.stamps[k]
         if layer != NONE && st.layer != layer { continue }
+        if st.face is .Some(d) && d.dot(cam.toward) < 0.1 { continue }
         let x0 = shot.frame.ax + (st.at.dot(cam.right) * cam.scale).floor().to_i32()
         let y0 = shot.frame.ay + (0.0 - st.at.dot(cam.up) * cam.scale).floor().to_i32()
         let gone: u32 = 0

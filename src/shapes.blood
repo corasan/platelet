@@ -317,7 +317,8 @@ fn Make.stamp(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
         }
         on = id
     }
-    a.done(c, "at x y flip on")?
+    let face: Option<V3> = if a.take("facing") is .Some(v) { .Some(m.spot.turn(m.point(c, at, v)?.unit())) } else { .None }
+    a.done(c, "at x y flip on facing")?
     let dots: Vec<Dot> = []
     let y = y0
     for kid in c.nodes[n.kids[0].to_u64()].kids {
@@ -344,5 +345,5 @@ fn Make.stamp(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
         }
     }
     let part = m.part
-    m.scene.stamps.push(Stamp { name: move name, at: m.spot.put(p), on, part, layer: m.layer, line: n.line, dots: move dots })
+    m.scene.stamps.push(Stamp { name: move name, at: m.spot.put(p), face, on, part, layer: m.layer, line: n.line, dots: move dots })
 }

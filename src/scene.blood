@@ -91,6 +91,8 @@ pub struct Dot { x: i32, y: i32, ramp: u32, step: f32, glow: bool }
 pub struct Stamp {
     name: str,
     at: V3,
+    /// Which way it looks. It is only drawn when that is toward the viewer.
+    face: Option<V3>,
     /// Only drawn where this part can be seen. NONE draws it always.
     on: u32,
     part: u32,
@@ -99,7 +101,13 @@ pub struct Stamp {
     dots: Vec<Dot>,
 }
 
-pub struct Mark { name: str, at: V3, foot: bool }
+pub struct Mark {
+    name: str,
+    at: V3,
+    /// The place before the asset was turned.
+    raw: V3,
+    foot: bool,
+}
 
 @derive(Copy, Eq)
 pub enum FxKind { Fire, Smoke, Sparks, Splash, Burst, Slash, Magic }

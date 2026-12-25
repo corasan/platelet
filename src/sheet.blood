@@ -1,0 +1,453 @@
+/// One picture that answers the usual questions: how it looks in the game, up close, as a
+/// silhouette, from every side, in motion, and what changed since the last look.
+namespace sprig
+
+/// One picture to make.
+pub struct Take { file: u64, pose: str, frame: u32, dir: u32, seed: u32, sets: Vec<Setting>, label: str }
+
+pub struct Done { scene: Scene, shot: Shot, dir: u32 }
+
+pub fn develop(files: [Loaded], takes: [Take]) -> Vec<Done> needs { std.tasks.Tasks } fails { Oops } {
+    let results = std.tasks.par_map_dynamic(takes, 1) { t =>
+        try one_shot(files[t.file].code, t, NONE)
+    }
+    let out: Vec<Done> = []
+    for r in move results {
+        match move r {
+            .Ok(d) => out.push(move d),
+            .Err(e) => fail e,
+        }
+    }
+    out
+}
+
+pub fn one_shot(c: Code, t: Take, layer: u32) -> Done fails { Oops } {
+    let scene = build(c, Ask { pose: t.pose.clone(), frame: t.frame, dir: t.dir, seed: t.seed, sets: t.sets.clone() })?
+    let shot = scene.shoot(layer)
+    Done { scene: move scene, shot: move shot, dir: t.dir }
+}
+
+pub const PAPER: u32 = 1909799      // #1d2427
+pub const CARD: u32 = 2829364       // #2b2c34
+pub const CHALK: u32 = 14737632     // #e0e0e0
+pub const FAINT: u32 = 9213349
+pub const ALARM: u32 = 16733525     // #ff5555
+
+// --- Ground ---
+
+/// The plain color of the ground, in the sun or in the shade.
+pub fn Style.ground_color(s: Style, step: f32, shaded: bool) -> u32 {
+    if s.finish != .Relight { return s.color(s.ground, if shaded { step - 1.0 } else { step }) }
+    let c = s.blend(s.ground, step)
+    let sun = if shaded { 0.0 } else { s.sun.unit().z * 1.35 }
+    s.nearest(pack(
+        from_linear((c.x * 1.62 * sun + c.x * 0.56) * 0.8),
+        from_linear((c.y * 1.50 * sun + c.y * 0.66) * 0.8),
+        from_linear((c.z * 1.26 * sun + c.z * 0.82) * 0.8),
+    ))
+}
+
+/// A piece of ground: quiet patches, and fine lines around every tile.
+pub struct Land { board: Board, step: Vec<f32> }
+
+pub fn Style.land(s: Style, w: u32, h: u32, ax: i32, ay: i32, plain: bool) -> Land {
+    let b = Board.new(w, h, 0)
+    let steps: Vec<f32> = []
+    for y in 0..h.to_i32() {
+        for x in 0..w.to_i32() {
+            let step = s.ground_step
+            if !plain {
+                let q = v3((x - ax).to_f32() / 9.0, (y - ay).to_f32() / 4.5, 0.0)
+                let v = noise(q, 0.5, 3) * 0.7 + noise(q, 2.0, 4) * 0.3
+                if v > 0.66 { step += 0.7 } else if v < 0.36 { step -= 0.6 }
+                if s.tile.x > 0.0 {
+                    let u = (x - ax).to_f32() / s.tile.x
+                    let k = (y - ay).to_f32() / s.tile.y
+                    let a = u + k + 0.5
+                    let c = k - u + 0.5
+                    let edge = 0.9 / s.tile.x
+                    if (a - a.floor() < edge || c - c.floor() < edge) && (x & 3) < 2 { step -= 0.8 }
+                }
+            }
+            steps.push(step)
+            b.rgb[(y * w.to_i32() + x).to_u64()] = s.ground_color(step, false)
+        }
+    }
+    Land { board: move b, step: move steps }
+}
+
+fn Land.shade(mut l: Land, s: Style, shade: Shade, ax: i32, ay: i32) {
+    for y in 0..shade.h.to_i32() {
+        for x in 0..shade.w.to_i32() {
+            if !shade.on[(y * shade.w.to_i32() + x).to_u64()] { continue }
+            let xx = ax - shade.ax + x
+            let yy = ay - shade.ay + y
+            if xx < 0 || yy < 0 || xx >= l.board.w.to_i32() || yy >= l.board.h.to_i32() { continue }
+            let i = (yy * l.board.w.to_i32() + xx).to_u64()
+            l.board.rgb[i] = s.ground_color(l.step[i], true)
+        }
+    }
+}
+
+pub fn Board.sprite(mut b: Board, w: u32, h: u32, argb: [u32], x: i32, y: i32) {
+    for yy in 0..h.to_i32() {
+        for xx in 0..w.to_i32() {
+            let c = argb[(yy * w.to_i32() + xx).to_u64()]
+            if c >> 24 != 0 { b.dot(x + xx, y + yy, c & 16777215) }
+        }
+    }
+}
+
+// --- Panels ---
+
+struct Panel { title: str, board: Board }
+
+/// The box around a sprite and its shadow, seen from its anchor: left, up, right, down.
+fn Shot.bounds(s: Shot, shadow: bool) -> (i32, i32, i32, i32) {
+    let l: i32 = 0
+    let u: i32 = 0
+    let r: i32 = 0
+    let d: i32 = 0
+    let w = s.frame.w.to_i32()
+    for i in 0..s.argb.len() {
+        if s.argb[i] == 0 { continue }
+        let x = i.to_i32() % w - s.frame.ax
+        let y = i.to_i32() / w - s.frame.ay
+        l = std.num.max(l, 0 - x)
+        r = std.num.max(r, x + 1)
+        u = std.num.max(u, 0 - y)
+        d = std.num.max(d, y + 1)
+    }
+    if shadow {
+        for i in 0..s.shade.on.len() {
+            if !s.shade.on[i] { continue }
+            let x = i.to_i32() % s.shade.w.to_i32() - s.shade.ax
+            let y = i.to_i32() / s.shade.w.to_i32() - s.shade.ay
+            l = std.num.max(l, 0 - x)
+            r = std.num.max(r, x + 1)
+            u = std.num.max(u, 0 - y)
+            d = std.num.max(d, y + 1)
+        }
+    }
+    (l, u, r, d)
+}
+
+/// One sprite on its ground, enlarged.
+fn Done.portrait(d: Done, shadow: bool, zoom: u32, room: i32) -> Board {
+    let (l, u, r, down) = d.shot.bounds(shadow)
+    let land = d.scene.style.land((l + r + room * 2).to_u32(), (u + down + room * 2).to_u32(), l + room, u + room, true)
+    if shadow { land.shade(d.scene.style, d.shot.shade, l + room, u + room) }
+    let Land { board, .. } = move land
+    board.sprite(d.shot.frame.w, d.shot.frame.h, d.shot.argb, l + room - d.shot.frame.ax, u + room - d.shot.frame.ay)
+    board.zoomed(zoom)
+}
+
+/// Several sprites side by side on the real ground, in the size of the game.
+fn in_game(all: [Done], pick: [u64], night: bool) -> Board {
+    let s: view Style = all[pick[0]].scene.style
+    let gap = 10
+    let left = gap
+    let up = 0
+    let down = 0
+    let spots: Vec<i32> = []
+    for k in pick {
+        let (l, u, r, dn) = all[k].shot.bounds(true)
+        spots.push(left + l)
+        left += l + r + gap
+        up = std.num.max(up, u)
+        down = std.num.max(down, dn)
+    }
+    let ay = up + 12
+    let land = s.land(left.to_u32(), (up + down + 24).to_u32(), spots[0], ay, false)
+    for i in 0..pick.len() { land.shade(s, all[pick[i]].shot.shade, spots[i], ay) }
+    let Land { board, .. } = move land
+    for i in 0..pick.len() {
+        let f: view Frame = all[pick[i]].shot.frame
+        board.sprite(f.w, f.h, all[pick[i]].shot.argb, spots[i] - f.ax, ay - f.ay)
+    }
+    if night { darken(all, pick, mut board, spots, ay) }
+    board
+}
+
+/// Night, with rings of light around everything that glows.
+fn darken(all: [Done], pick: [u64], mut b: Board, spots: [i32], ay: i32) {
+    let lights: Vec<V3> = []
+    let glows: Vec<bool> = Vec.filled(b.rgb.len(), false)
+    for i in 0..pick.len() {
+        let f: view Frame = all[pick[i]].shot.frame
+        let sx: f32 = 0.0
+        let sy: f32 = 0.0
+        let n: f32 = 0.0
+        for j in 0..f.px.len() {
+            if f.px[j].flags & GLOW == 0 { continue }
+            let x = spots[i] - f.ax + j.to_i32() % f.w.to_i32()
+            let y = ay - f.ay + j.to_i32() / f.w.to_i32()
+            sx += x.to_f32()
+            sy += y.to_f32()
+            n += 1.0
+            if x >= 0 && y >= 0 && x < b.w.to_i32() && y < b.h.to_i32() { glows[(y * b.w.to_i32() + x).to_u64()] = true }
+        }
+        if n > 0.0 { lights.push(v3(sx / n, sy / n, 26.0 + n.sqrt() * 5.0)) }
+    }
+    for i in 0..b.rgb.len() {
+        if glows[i] { continue }
+        let x = (i % b.w.to_u64()).to_f32()
+        let y = (i / b.w.to_u64()).to_f32()
+        let warm: f32 = 0.0
+        for l in lights {
+            let dx = x - l.x
+            let dy = (y - l.y) * 1.4
+            warm = warm.max(((1.0 - (dx * dx + dy * dy).sqrt() / l.z).max(0.0) * 4.0).ceil() / 4.0)
+        }
+        let c = b.rgb[i]
+        b.rgb[i] = pack(
+            (c >> 16 & 255).to_f32() * mixf(0.26, 1.05, warm),
+            (c >> 8 & 255).to_f32() * mixf(0.33, 0.86, warm),
+            (c & 255).to_f32() * mixf(0.58, 0.62, warm),
+        )
+    }
+}
+
+fn Shot.silhouette(s: Shot, zoom: u32) -> Board {
+    let (l, u, r, d) = s.bounds(false)
+    let b = Board.new((l + r + 6).to_u32(), (u + d + 6).to_u32(), 13948116)
+    for i in 0..s.argb.len() {
+        if s.argb[i] == 0 { continue }
+        b.dot(i.to_i32() % s.frame.w.to_i32() - s.frame.ax + l + 3, i.to_i32() / s.frame.w.to_i32() - s.frame.ay + u + 3, 1579034)
+    }
+    b.zoomed(zoom)
+}
+
+/// How a picture was last time.
+pub struct Old { key: str, w: u32, h: u32, ax: i32, ay: i32, argb: Vec<u32> }
+
+pub fn Old.at(o: Old, x: i32, y: i32) -> u32 {
+    let xx = x + o.ax
+    let yy = y + o.ay
+    if xx < 0 || yy < 0 || xx >= o.w.to_i32() || yy >= o.h.to_i32() { 0 } else { o.argb[(yy * o.w.to_i32() + xx).to_u64()] }
+}
+
+pub fn Shot.keep(s: Shot, key: str) -> Old { Old { key: key.clone(), w: s.frame.w, h: s.frame.h, ax: s.frame.ax, ay: s.frame.ay, argb: s.argb.clone() } }
+
+/// Which pixels are different, painted over a pale copy of the new picture.
+fn changes(old: Old, now: Old, zoom: u32) -> (Board, u32) {
+    let l = std.num.max(old.ax, now.ax) + 1
+    let u = std.num.max(old.ay, now.ay) + 1
+    let r = std.num.max(old.w.to_i32() - old.ax, now.w.to_i32() - now.ax) + 1
+    let d = std.num.max(old.h.to_i32() - old.ay, now.h.to_i32() - now.ay) + 1
+    let b = Board.new((l + r).to_u32(), (u + d).to_u32(), CARD)
+    let count: u32 = 0
+    for y in 0 - u..d {
+        for x in 0 - l..r {
+            let a = old.at(x, y)
+            let c = now.at(x, y)
+            if a != c {
+                count += 1
+                b.dot(x + l, y + u, if a == 0 { 6217590 } else if c == 0 { ALARM } else { 16760576 })
+            } else if c != 0 {
+                let g = ((c >> 16 & 255) + (c >> 8 & 255) * 2 + (c & 255)) / 12 + 60
+                b.dot(x + l, y + u, g << 16 | g << 8 | g)
+            }
+        }
+    }
+    (b.zoomed(zoom), count)
+}
+
+const WIDE: i32 = 1180
+
+/// Puts panels in rows, with their titles above them.
+fn stack(title: str, panels: [Panel]) -> Board {
+    let spots: Vec<(i32, i32)> = []
+    let x: i32 = 12
+    let y: i32 = 44
+    let tall: i32 = 0
+    let far = text_width(title, 2) + 24
+    for p in panels {
+        let w = std.num.max(p.board.w.to_i32(), text_width(p.title, 2))
+        if x > 12 && x + w + 12 > WIDE { x = 12; y += tall + 14; tall = 0 }
+        spots.push((x, y))
+        x += w + 14
+        far = std.num.max(far, x - 2)
+        tall = std.num.max(tall, p.board.h.to_i32() + 22)
+    }
+    let b = Board.new(far.to_u32(), (y + tall + 12).to_u32(), PAPER)
+    b.write(12, 14, title, CHALK, 2)
+    for i in 0..panels.len() {
+        let (px, py) = spots[i]
+        b.write(px, py, panels[i].title, FAINT, 2)
+        b.paste(panels[i].board, px, py + 20)
+    }
+    b
+}
+
+/// Boards in one row, or in more rows when they don't fit.
+fn row_of(boards: [Board], names: [str], across: u64) -> Board {
+    let cw: i32 = 1
+    let ch: i32 = 1
+    for b in boards { cw = std.num.max(cw, b.w.to_i32()); ch = std.num.max(ch, b.h.to_i32()) }
+    let label = if names.len() > 0 { 18 } else { 0 }
+    for n in names { cw = std.num.max(cw, text_width(n, 2)) }
+    let n = std.num.max(std.num.min(boards.len(), across), 1)
+    let rows = (boards.len() + n - 1) / n
+    let out = Board.new(n.to_u32() * (cw + 4).to_u32(), rows.to_u32() * (ch + label + 4).to_u32(), PAPER)
+    for i in 0..boards.len() {
+        let x = (i % n).to_i32() * (cw + 4)
+        let y = (i / n).to_i32() * (ch + label + 4)
+        out.paste(boards[i], x + (cw - boards[i].w.to_i32()) / 2, y + ch - boards[i].h.to_i32())
+        if names.len() > i { out.write(x + (cw - text_width(names[i], 2)) / 2, y + ch + 3, names[i], FAINT, 2) }
+    }
+    out
+}
+
+/// The largest whole number that still fits.
+fn fit(w: i32, h: i32, max_w: i32, max_h: i32, most: i32) -> u32 {
+    std.num.max(std.num.min(std.num.min(max_w / std.num.max(w, 1), max_h / std.num.max(h, 1)), most), 1).to_u32()
+}
+
+/// Sprites of one kind on boards of one size with one anchor, so that nothing hops between them.
+fn lined_up(all: [Done], pick: [u64], zoom: u32) -> Vec<Board> {
+    let l: i32 = 0
+    let u: i32 = 0
+    let r: i32 = 0
+    let d: i32 = 0
+    for k in pick {
+        let (a, b, c, e) = all[k].shot.bounds(false)
+        l = std.num.max(l, a)
+        u = std.num.max(u, b)
+        r = std.num.max(r, c)
+        d = std.num.max(d, e)
+    }
+    let out: Vec<Board> = []
+    for k in pick {
+        let one = all[k]
+        let land = one.scene.style.land((l + r + 4).to_u32(), (u + d + 4).to_u32(), l + 2, u + 2, true)
+        if one.scene.shadow { land.shade(one.scene.style, one.shot.shade, l + 2, u + 2) }
+        let Land { board, .. } = move land
+        board.sprite(one.shot.frame.w, one.shot.frame.h, one.shot.argb, l + 2 - one.shot.frame.ax, u + 2 - one.shot.frame.ay)
+        out.push(board.zoomed(zoom))
+    }
+    out
+}
+
+fn widest(all: [Done], pick: [u64]) -> (i32, i32) {
+    let w: i32 = 1
+    let h: i32 = 1
+    for k in pick {
+        let (l, u, r, d) = all[k].shot.bounds(false)
+        w = std.num.max(w, l + r + 4)
+        h = std.num.max(h, u + d + 4)
+    }
+    (w, h)
+}
+
+pub struct Strip { name: str, frames: Vec<u64> }
+
+/// What a look at one asset holds.
+pub struct Views {
+    title: str,
+    all: Vec<Done>,
+    /// Places in `all`: the picture in front, its neighbours, its sides, and the frames of its poses.
+    main: u64,
+    beside: Vec<u64>,
+    sides: Vec<u64>,
+    side_names: Vec<str>,
+    poses: Vec<Strip>,
+    old: Option<Old>,
+    /// Numbered places on the main picture.
+    spots: Vec<(i32, i32)>,
+}
+
+pub fn Views.sheet(v: Views) -> Board {
+    let panels: Vec<Panel> = []
+    let d: view Done = v.all[v.main]
+    let (l, u, r, dn) = d.shot.bounds(true)
+    let zoom = fit(l + r + 8, u + dn + 8, 470, 440, 8)
+    let big = d.portrait(true, zoom, 4)
+    let n: i32 = 0
+    for s in v.spots {
+        let (x, y) = s
+        n += 1
+        let bx = (x + l + 4) * zoom.to_i32()
+        let by = (y + u + 4) * zoom.to_i32()
+        big.fill(bx - 5, by - 5, 10 + zoom.to_i32(), 2, ALARM)
+        big.fill(bx - 5, by + zoom.to_i32() + 3, 10 + zoom.to_i32(), 2, ALARM)
+        big.fill(bx - 5, by - 5, 2, 10 + zoom.to_i32(), ALARM)
+        big.fill(bx + zoom.to_i32() + 3, by - 5, 2, 10 + zoom.to_i32(), ALARM)
+        big.write(bx + zoom.to_i32() + 8, by - 4, "$n", ALARM, 2)
+    }
+    panels.push(Panel { title: "${zoom}X", board: move big })
+    let group = v.beside.clone()
+    group.push(v.main)
+    let day = in_game(v.all, group, false)
+    let twice = fit(day.w.to_i32(), day.h.to_i32(), 330, 210, 2)
+    panels.push(Panel { title: if twice == 1 { "ACTUAL SIZE" } else { "GAME ${twice}X" }, board: day.zoomed(twice) })
+    if twice > 1 { panels.push(Panel { title: "1X", board: move day }) }
+    let dark = in_game(v.all, group, true)
+    panels.push(Panel { title: "NIGHT", board: move dark })
+    let shape = fit(l + r + 6, u + dn + 6, 200, 200, 2)
+    panels.push(Panel { title: "SHAPE", board: d.shot.silhouette(shape) })
+    if v.old is .Some(o) {
+        let now = d.shot.keep("")
+        let z = fit(std.num.max(o.w, now.w).to_i32(), std.num.max(o.h, now.h).to_i32(), 260, 260, 4)
+        let (map, count) = changes(o, now, z)
+        let before = d.scene.style.land(o.w, o.h, o.ax, o.ay, true)
+        let Land { board, .. } = move before
+        board.sprite(o.w, o.h, o.argb, 0, 0)
+        panels.push(Panel { title: "BEFORE", board: board.zoomed(z) })
+        panels.push(Panel { title: "CHANGED $count PX", board: move map })
+    }
+    if v.sides.len() > 1 {
+        let (w, h) = widest(v.all, v.sides)
+        let across: u64 = if v.sides.len() > 4 && w * 8 > WIDE { 4 } else { 8 }
+        let z = fit(w * std.num.min(across, v.sides.len()).to_i32() + 40, h, WIDE - 24, 260, 3)
+        panels.push(Panel { title: "ALL SIDES ${z}X", board: row_of(lined_up(v.all, v.sides, z), v.side_names, across) })
+    }
+    for p in v.poses {
+        let n = p.frames.len()
+        let (w, h) = widest(v.all, p.frames)
+        let many = std.num.min(n, 12)
+        let z = fit((w + 4) * many.to_i32(), h, WIDE - 24, 260, 3)
+        let boards = lined_up(v.all, p.frames, z)
+        let names: Vec<str> = []
+        for i in 0..n { names.push("$i") }
+        panels.push(Panel { title: p.name.clone(), board: row_of(boards, names, 12) })
+        if n > 1 {
+            // Every map shows what is new compared to the frame before. The first one closes the loop.
+            let maps: Vec<Board> = []
+            let half = std.num.max(z / 2, 1)
+            for i in 0..n {
+                let (m, _) = changes(v.all[p.frames[(i + n - 1) % n]].shot.keep(""), v.all[p.frames[i]].shot.keep(""), half)
+                maps.push(move m)
+            }
+            panels.push(Panel { title: "MOVES", board: row_of(maps, [], 24) })
+        }
+    }
+    stack(v.title, panels)
+}
+
+/// Several assets, or several tries of one, on one ground and one below the other in detail.
+pub fn line_up(title: str, all: [Done], names: [str]) -> Board {
+    let group: Vec<u64> = [i for i in 0..all.len()]
+    let panels: Vec<Panel> = []
+    let ground = in_game(all, group, false)
+    let z = fit(ground.w.to_i32(), ground.h.to_i32(), WIDE - 24, 300, 2)
+    panels.push(Panel { title: "GAME ${z}X", board: ground.zoomed(z) })
+    let w: i32 = 1
+    let h: i32 = 1
+    for d in all {
+        let (l, u, r, dn) = d.shot.bounds(true)
+        w = std.num.max(w, l + r + 4)
+        h = std.num.max(h, u + dn + 4)
+    }
+    let across = std.num.min(all.len(), 6)
+    let k = fit((w + 2) * across.to_i32(), h, WIDE - 40, 420, 6)
+    let boards: Vec<Board> = []
+    let shapes: Vec<Board> = []
+    for d in all {
+        boards.push(d.portrait(true, k, 2))
+        shapes.push(d.shot.silhouette(std.num.max(k / 2, 1)))
+    }
+    panels.push(Panel { title: "${k}X", board: row_of(boards, names, across) })
+    panels.push(Panel { title: "SHAPES", board: row_of(shapes, [], across * 2) })
+    stack(title, panels)
+}

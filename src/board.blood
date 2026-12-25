@@ -1,0 +1,57 @@
+/// A canvas for sheets: boxes, pictures and small letters.
+namespace sprig
+
+pub struct Board { w: u32, h: u32, rgb: Vec<u32> }
+
+pub fn Board.new(w: u32, h: u32, color: u32) -> Board { Board { w, h, rgb: Vec.filled((w * h).to_u64(), color) } }
+
+@inline
+pub fn Board.dot(mut b: Board, x: i32, y: i32, color: u32) {
+    if x >= 0 && y >= 0 && x < b.w.to_i32() && y < b.h.to_i32() { b.rgb[(y * b.w.to_i32() + x).to_u64()] = color }
+}
+
+pub fn Board.fill(mut b: Board, x: i32, y: i32, w: i32, h: i32, color: u32) {
+    for yy in y..y + h { for xx in x..x + w { b.dot(xx, yy, color) } }
+}
+
+pub fn Board.paste(mut b: Board, from: Board, x: i32, y: i32) {
+    for yy in 0..from.h.to_i32() {
+        for xx in 0..from.w.to_i32() { b.dot(x + xx, y + yy, from.rgb[(yy * from.w.to_i32() + xx).to_u64()]) }
+    }
+}
+
+/// The same picture with every pixel as a block.
+pub fn Board.zoomed(b: Board, zoom: u32) -> Board {
+    let out = Board.new(b.w * zoom, b.h * zoom, 0)
+    for y in 0..out.h { for x in 0..out.w { out.rgb[(y * out.w + x).to_u64()] = b.rgb[(y / zoom * b.w + x / zoom).to_u64()] } }
+    out
+}
+
+/// Letters of 5 by 7 pixels, 5 bits for each row from the top. The first one is the space.
+const LETTERS: [u64; 64] = [0, 4433514500, 0, 11105828170, 0, 27684643443, 0, 4437573632, 2290360450, 8726317192, 720353952, 139432064, 12424, 1015808, 396, 1109533200, 15623448110, 4701950094, 15604064799, 32247317566, 2359917634, 33854359086, 15587034670, 33321787656, 15621113390, 15621129262, 415248768, 0, 2290622594, 32537600, 8726284424, 15604060164, 0, 15621670449, 32801506878, 15620129326, 32801080894, 33840644639, 33840644624, 15620359727, 18842895921, 15170932878, 7585466956, 18879369809, 17734058527, 19182306865, 19115132465, 15621211694, 32801505808, 15621215821, 32801509969, 16660235326, 33424543876, 18842437166, 18842436932, 18842572657, 18834663985, 18834657412, 33321787935, 0, 0, 0, 0, 31]
+
+pub fn text_width(text: str, zoom: i32) -> i32 { std.num.max(text.len().to_i32() * 6 - 1, 0) * zoom }
+
+pub fn Board.write(mut b: Board, x: i32, y: i32, text: str, color: u32, zoom: i32) {
+    let bytes: [u8] = text
+    let at = x
+    for c in bytes {
+        let up = if c >= 'a' && c <= 'z' { c - 32 } else { c }
+        if up >= 32 && up < 96 {
+            let bits = LETTERS[(up - 32).to_u64()]
+            for r in 0..7i32 {
+                for k in 0..5i32 {
+                    if bits >> (34 - r * 5 - k).to_u64() & 1 == 1 { b.fill(at + k * zoom, y + r * zoom, zoom, zoom, color) }
+                }
+            }
+        }
+        at += 6 * zoom
+    }
+}
+
+pub fn Board.png(b: Board) -> Option<Vec<u8>> {
+    let bytes: Vec<u8> = []
+    bytes.reserve(b.rgb.len() * 4)
+    for c in b.rgb { bytes.push((c >> 16 & 255).to_u8()); bytes.push((c >> 8 & 255).to_u8()); bytes.push((c & 255).to_u8()); bytes.push(255) }
+    .Some(png_of(b.w, b.h, bytes) catch { _ => return .None })
+}

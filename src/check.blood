@@ -1,0 +1,266 @@
+/// Looks for the small defects that are easy to miss, and says where they are.
+namespace sprig
+
+pub struct Note {
+    msg: str,
+    /// The place in the main picture, counted from the anchor.
+    at: Option<(i32, i32)>,
+}
+
+fn note(msg: str) -> Note { Note { msg: msg.clone(), at: .None } }
+
+fn Scene.part_name(s: Scene, id: u32) -> str { if id == NONE { "the edge of the picture" } else { s.parts[id.to_u64()].name.clone() } }
+
+/// Checks one picture. `label` says which one it is, when there are several.
+pub fn Done.check(d: Done, label: str) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let s: view Scene = d.scene
+    let f: view Frame = d.shot.frame
+    let w = f.w.to_i32()
+    let h = f.h.to_i32()
+    let where_ = if label.is_empty() { "" } else { " facing $label" }
+    // Crumbs: small groups of pixels with nothing around them.
+    let seen: Vec<bool> = Vec.filled(d.shot.argb.len(), false)
+    let crumbs: u32 = 0
+    let first: Option<(i32, i32, u32)> = .None
+    for i in 0..seen.len() {
+        if seen[i] || d.shot.argb[i] == 0 { continue }
+        let group: Vec<u64> = [i]
+        seen[i] = true
+        let k: u64 = 0
+        let special = false
+        while k < group.len() {
+            let j = group[k]
+            k += 1
+            if f.px[j].flags & (SPARK | LEAF) != 0 { special = true }
+            let x = j.to_i32() % w
+            let y = j.to_i32() / w
+            for dy in [-1i32, 0, 1] {
+                for dx in [-1i32, 0, 1] {
+                    let xx = x + dx
+                    let yy = y + dy
+                    if xx < 0 || yy < 0 || xx >= w || yy >= h { continue }
+                    let n = (yy * w + xx).to_u64()
+                    if !seen[n] && d.shot.argb[n] != 0 { seen[n] = true; group.push(n) }
+                }
+            }
+        }
+        if group.len() <= 6 && !special {
+            crumbs += group.len().to_u32()
+            if first is .None { first = .Some((i.to_i32() % w, i.to_i32() / w, f.px[i].part)) }
+        }
+    }
+    if first is .Some(c) {
+        let (x, y, part) = c
+        out.push(Note { msg: "$crumbs stray pixels$where_, near ${s.part_name(part)} at $x,$y", at: .Some((x - f.ax, y - f.ay)) })
+    }
+    for l in d.shot.lost {
+        let st = s.stamps[l.stamp.to_u64()]
+        if l.gone * 5 < l.of { continue }
+        out.push(Note { msg: "${l.gone} of ${l.of} pixels of the stamp '${st.name}' (line ${st.line}) are hidden by ${s.part_name(l.by)}$where_", at: .None })
+    }
+    let under: u32 = 0
+    let deep: f32 = 0.0
+    let what: u32 = 0
+    for p in f.px {
+        if p.flags & HIT != 0 && p.flags & (HAND | RIM | LEAF) == 0 && p.p.z * s.style.scale < -2.0 {
+            under += 1
+            if p.p.z < deep { deep = p.p.z; what = p.part }
+        }
+    }
+    if under > 3 && !s.floats {
+        out.push(note("'${s.part_name(what)}' reaches ${(0.0 - deep * s.style.scale).round().to_u32()} px under the ground$where_ ($under pixels)"))
+    }
+    if s.tall is .Some(hope) {
+        let (_, u, _, dn) = d.shot.bounds(false)
+        let tall = (u + dn).to_f32()
+        if tall < hope.low || tall > hope.high { out.push(note("it is ${u + dn} px tall$where_, but expect says ${hope.low.to_u32()} to ${hope.high.to_u32()}")) }
+    }
+    out
+}
+
+/// How much of it has nearly the color of the ground.
+pub fn Done.contrast(d: Done) -> Option<Note> {
+    let s: view Style = d.scene.style
+    let g = s.ground_color(s.ground_step, false)
+    let same: u32 = 0
+    let all: u32 = 0
+    for i in 0..d.shot.argb.len() {
+        let c = d.shot.argb[i]
+        if c == 0 || d.shot.frame.px[i].flags & (RIM | SPARK) != 0 { continue }
+        all += 1
+        let dr = (c >> 16 & 255).to_i32() - (g >> 16 & 255).to_i32()
+        let dg = (c >> 8 & 255).to_i32() - (g >> 8 & 255).to_i32()
+        let db = (c & 255).to_i32() - (g & 255).to_i32()
+        if dr * dr * 3 + dg * dg * 5 + db * db * 2 < 4200 { same += 1 }
+    }
+    if all == 0 { return .Some(note("the picture is empty")) }
+    if same * 100 / all >= 40 { .Some(note("${same * 100 / all}% of it has nearly the color of the ground '${s.ramps[s.ground.to_u64()].name}', so it is hard to see. Use another ramp, or base= one step up or down")) } else { .None }
+}
+
+/// Where a body is closest to another point, by walking down its distance.
+fn Scene.toward(s: Scene, b: Solid, p: V3) -> V3 {
+    let q = p
+    for _ in 0..6u32 {
+        let d = s.dist(b, q)
+        if d <= 0.0 { return q }
+        let e = 0.002 * s.style.person
+        let n = v3(s.dist(b, v3(q.x + e, q.y, q.z)) - d, s.dist(b, v3(q.x, q.y + e, q.z)) - d, s.dist(b, v3(q.x, q.y, q.z + e)) - d).unit()
+        q = q.sub(n.mul(d))
+    }
+    q
+}
+
+fn root_of(up: [u64], i: u64) -> u64 {
+    let j = i
+    while up[j] != j { j = up[j] }
+    j
+}
+
+/// Bodies that touch neither the ground nor anything that stands on it.
+pub fn Scene.floating(s: Scene) -> Vec<Note> {
+    let out: Vec<Note> = []
+    if s.floats { return out }
+    let n = s.solids.len()
+    let tol = 1.2 / s.style.scale
+    let up: Vec<u64> = [i for i in 0..n + 1]
+    let low: Vec<f32> = []
+    for i in 0..n {
+        let b = s.solids[i]
+        // The lowest point: walk from far below.
+        let p = s.toward(b, v3(b.mid.x, b.mid.y, b.mid.z - b.reach))
+        for _ in 0..6u32 { p = s.toward(b, v3(p.x, p.y, p.z - b.reach * 0.5)) }
+        low.push(p.z)
+        if p.z < tol { up[i] = n }
+    }
+    for i in 0..n {
+        for j in 0..i {
+            let a = s.solids[i]
+            let b = s.solids[j]
+            if root_of(up, i) == root_of(up, j) { continue }
+            if a.mid.sub(b.mid).len() > a.reach + b.reach + tol { continue }
+            let p = a.mid
+            for _ in 0..8u32 { p = s.toward(a, s.toward(b, p)) }
+            if s.dist(b, p) < tol && s.dist(a, p) < tol { up[root_of(up, i)] = root_of(up, j) }
+        }
+        for t in s.tufts {
+            // Leaves hold what is inside them, and stand on what is below them.
+            let r = t.size.x.max(t.size.y).max(t.size.z) * t.spot.s
+            if t.spot.t.sub(s.solids[i].mid).len() < r + s.solids[i].reach * 0.5 && root_of(up, i) != n { up[root_of(up, i)] = n }
+        }
+    }
+    let told: Vec<u32> = []
+    for i in 0..n {
+        if root_of(up, i) == root_of(up, n) { continue }
+        let part = s.solids[i].part
+        let known = false
+        for t in told { if t == part { known = true } }
+        if known { continue }
+        told.push(part)
+        out.push(note("'${s.part_name(part)}' (line ${s.parts[part.to_u64()].line}) hangs in the air: it touches nothing, ${(low[i] * s.style.scale).round().to_i32()} px over the ground"))
+    }
+    out
+}
+
+/// Parts with shapes that no picture shows.
+pub fn hidden_parts(all: [Done], pick: [u64]) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let s: view Scene = all[pick[0]].scene
+    for id in 0..s.parts.len() {
+        if s.parts[id].made == 0 { continue }
+        let found = false
+        for k in pick {
+            for p in all[k].shot.frame.px { if p.flags & HIT != 0 && p.part == id.to_u32() { found = true; break } }
+            if found { break }
+        }
+        if !found { out.push(note("nobody can see the part '${s.parts[id].name}' (line ${s.parts[id].line})${if pick.len() == 1 { "" } else { " from any side" }}")) }
+    }
+    out
+}
+
+/// Looks at one animation: does it close, do the feet stay where they stand, does it flicker.
+pub fn motion(name: str, all: [Done], pick: [u64], fps: f32, loops: bool) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let n = pick.len()
+    if n < 3 { return out }
+    let olds: Vec<Old> = [all[k].shot.keep("") for k in pick]
+    let moves: Vec<u32> = []
+    for i in 0..n { moves.push(differ(olds[i], olds[(i + 1) % n])) }
+    if loops {
+        let rest: Vec<u32> = moves.clone()
+        rest.truncate(n - 1)
+        rest.sort_by() { a, b => a.cmp(b) }
+        let usual = rest[(n - 1) / 2]
+        if moves[n - 1] > 60 && moves[n - 1] > usual * 2 { out.push(note("$name jumps when it starts over: ${moves[n - 1]} px change, but only about $usual between the other frames")) }
+    }
+    // Pixels that go there and back again in one frame.
+    let best: u32 = 0
+    let when: u64 = 0
+    for i in 0..n {
+        let back = flips(olds[i], olds[(i + 1) % n], olds[(i + 2) % n])
+        if back > best && (loops || i + 2 < n) { best = back; when = (i + 1) % n }
+    }
+    let area: u32 = 0
+    for c in olds[0].argb { if c != 0 { area += 1 } }
+    let fx = all[pick[0]].scene.fx.len() > 0
+    if !fx && best * 100 > area * 14 { out.push(note("$name flickers: $best px change in frame $when and go right back")) }
+    let s: view Scene = all[pick[0]].scene
+    let scale = s.style.scale
+    let speed: Vec<f32> = []
+    let slides: Vec<(str, u64, V3)> = []
+    for m in 0..s.marks.len() {
+        if !s.marks[m].foot { continue }
+        for i in 0..n {
+            if !loops && i + 1 == n { continue }
+            let next: view Scene = all[pick[(i + 1) % n]].scene
+            let now: view Scene = all[pick[i]].scene
+            if m >= next.marks.len() || m >= now.marks.len() { continue }
+            let a = now.marks[m].raw
+            let b = next.marks[m].raw
+            if a.z * scale < 1.6 && b.z * scale < 1.6 {
+                let step = v3((b.x - a.x) * scale, (b.y - a.y) * scale, 0.0)
+                slides.push((s.marks[m].name.clone(), i, step))
+                speed.push(step.len())
+            }
+        }
+    }
+    if speed.len() >= 2 {
+        speed.sort_by() { a, b => a.cmp(b) }
+        let usual = speed[speed.len() / 2]
+        let way = v3(0.0, 0.0, 0.0)
+        for x in slides { let (_, _, step) = x; way = way.add(step) }
+        let along = if way.len() < 0.5 { v3(0.0, 0.0, 0.0) } else { way.unit().mul(usual) }
+        let worst: f32 = 1.4
+        let text = ""
+        for x in slides {
+            let (foot, i, step) = x
+            let off = step.sub(along).len()
+            if off > worst { worst = off; text = "$name: $foot slides ${fmt1(off.to_f64())} px between frame $i and ${(i + 1) % n}" }
+        }
+        if !text.is_empty() { out.push(note(text)) }
+        if usual > 0.5 { out.push(note("$name fits a speed of ${fmt1((usual / scale * fps).to_f64())} units per second in the game (${fmt1((usual * fps).to_f64())} px on flat ground)")) }
+    }
+    out
+}
+
+fn differ(a: Old, b: Old) -> u32 {
+    let n: u32 = 0
+    let l = std.num.max(a.ax, b.ax)
+    let u = std.num.max(a.ay, b.ay)
+    for y in 0 - u..std.num.max(a.h.to_i32() - a.ay, b.h.to_i32() - b.ay) {
+        for x in 0 - l..std.num.max(a.w.to_i32() - a.ax, b.w.to_i32() - b.ax) { if a.at(x, y) != b.at(x, y) { n += 1 } }
+    }
+    n
+}
+
+fn flips(a: Old, b: Old, c: Old) -> u32 {
+    let n: u32 = 0
+    for y in 0 - a.ay..a.h.to_i32() - a.ay {
+        for x in 0 - a.ax..a.w.to_i32() - a.ax {
+            let p = a.at(x, y)
+            let q = b.at(x, y)
+            if p != 0 && q != 0 && p != q && c.at(x, y) == p { n += 1 }
+        }
+    }
+    n
+}

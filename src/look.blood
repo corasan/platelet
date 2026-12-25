@@ -1,0 +1,318 @@
+/// The commands. Each one answers a few lines of text and the pictures it made, so that the
+/// command line and the MCP server say the same.
+namespace sprig
+
+pub struct Answer { text: str, pictures: Vec<str>, ok: bool = true }
+
+pub struct Vary { name: str, values: Vec<str> }
+
+pub struct Options {
+    files: Vec<str>,
+    pose: str = "",
+    dir: Option<u32> = .None,
+    seed: u32 = 0,
+    seeds: u32 = 0,
+    zoom: u32 = 0,
+    vary: Vec<Vary>,
+    sets: Vec<Setting>,
+    with: Vec<str>,
+    out: str = "",
+    to: str = "",
+    style: str = "",
+    kind: str = "",
+    alone: bool = false,
+}
+
+pub fn Options.new() -> Options { Options { files: [], vary: [], sets: [], with: [] } }
+
+fn wrong(msg: str) -> Oops { Oops { file: "", line: 0, msg: msg.clone() } }
+
+/// The side that shows the front when there is only one picture, or a three-quarter view.
+pub fn Scene.front(s: Scene) -> u32 { if s.style.turn == 0.0 { 0 } else { 7 } }
+
+pub fn Scene.sides(s: Scene) -> Vec<u32> {
+    let front = s.front()
+    let step = 8 / s.views
+    [(front + k * step) % 8 for k in 0..s.views]
+}
+
+/// Saves a file with its folder. Answers false when it already held the same.
+pub fn save(path: str, bytes: [u8]) -> bool needs { std.sys.Fs } fails { Oops } {
+    let old: Vec<u8> = std.sys.Fs.read(path) catch { _ => Vec.new() }
+    if old.len() == bytes.len() && old == bytes { return false }
+    let b: [u8] = path
+    let i = b.len()
+    while i > 0 && b[i - 1] != '/' { i -= 1 }
+    if i > 1 { std.sys.Fs.make_dir_all(path[0..i - 1]) catch { _ => fail wrong("I can't make the folder of $path") } }
+    std.sys.Fs.write_atomic(path, bytes) catch { _ => fail wrong("I can't write $path") }
+    true
+}
+
+fn save_board(b: Board, path: str) needs { std.sys.Fs } fails { Oops } {
+    let .Some(png) = b.png() else { fail wrong("the sheet is too large") }
+    let _ = save(path, png)?
+}
+
+// --- What an asset looked like last time ---
+
+fn put32(mut b: Vec<u8>, v: u32) { for k in 0..4u32 { b.push((v >> (k * 8) & 255).to_u8()) } }
+
+fn get32(b: [u8], mut at: u64) -> u32 {
+    if at + 4 > b.len() { at = b.len(); return 0 }
+    let v = b[at].to_u32() | b[at + 1].to_u32() << 8 | b[at + 2].to_u32() << 16 | b[at + 3].to_u32() << 24
+    at += 4
+    v
+}
+
+const MEMORY: u32 = 1397772866
+
+fn pack_olds(olds: [Old]) -> Vec<u8> {
+    let b: Vec<u8> = []
+    put32(mut b, MEMORY)
+    put32(mut b, olds.len().to_u32())
+    for o in olds {
+        let key: [u8] = o.key
+        put32(mut b, key.len().to_u32())
+        for k in key { b.push(k) }
+        put32(mut b, o.w)
+        put32(mut b, o.h)
+        put32(mut b, o.ax.to_u32())
+        put32(mut b, o.ay.to_u32())
+        for c in o.argb { put32(mut b, c) }
+    }
+    b
+}
+
+fn unpack_olds(b: [u8]) -> Vec<Old> {
+    let out: Vec<Old> = []
+    let at: u64 = 0
+    if get32(b, mut at) != MEMORY { return out }
+    let count = get32(b, mut at)
+    for _ in 0..count {
+        let len = get32(b, mut at).to_u64()
+        if at + len > b.len() { return out }
+        let key: str = match try std.bytes.to_str(b[at..at + len]) { .Ok(s) => s, .Err(_) => return out }
+        at += len
+        let w = get32(b, mut at)
+        let h = get32(b, mut at)
+        let ax = get32(b, mut at).to_i32()
+        let ay = get32(b, mut at).to_i32()
+        let n = w.to_u64() * h.to_u64()
+        if at + n * 4 > b.len() { return out }
+        let argb: Vec<u32> = []
+        for _ in 0..n { argb.push(get32(b, mut at)) }
+        out.push(Old { key: move key, w, h, ax, ay, argb: move argb })
+    }
+    out
+}
+
+// --- look ---
+
+/// A person of the game, to see how large things are.
+fn someone(style: str) -> Option<Loaded> needs { std.sys.Fs } {
+    if built_text("kits/person") is .None { return .None }
+    match try load_text("person", "style $style\nuse person\n") { .Ok(l) => .Some(move l), .Err(_) => .None }
+}
+
+fn Loaded.uses(l: Loaded, name: str) -> bool {
+    for n in l.names { if base_name(n) == name { return true } }
+    false
+}
+
+fn take(file: u64, o: Options, pose: str, frame: u32, dir: u32) -> Take {
+    Take { file, pose: pose.clone(), frame, dir, seed: o.seed, sets: o.sets.clone(), label: "$pose/$frame/${DIRS[dir.to_u64()]}/${o.seed}" }
+}
+
+fn ms_since(from: u64) -> str { fmt1((std.perf.now_ns() - from).to_f64() / 1000000.0) }
+
+pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if o.files.len() == 0 { fail wrong("which file? Write: sprig look chest.sprig") }
+    if o.files.len() > 1 || o.vary.len() > 0 || o.seeds > 1 { return look_many(o)? }
+    let from = std.perf.now_ns()
+    let path = o.files[0].clone()
+    let name = base_name(path)
+    let files: Vec<Loaded> = [load(path)?]
+    let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    let front = o.dir ?? plan.front()
+    let first_pose: str = if !o.pose.is_empty() { o.pose.clone() } else if plan.poses.len() > 0 { plan.poses[0].name.clone() } else { "" }
+    let takes: Vec<Take> = [take(0, o, first_pose, 0, front)]
+    let v = Views { title: name.clone(), all: [], main: 0, beside: [], sides: [], side_names: [], poses: [], old: .None, spots: [] }
+    if plan.views > 1 {
+        for d in plan.sides() {
+            v.side_names.push(DIRS[d.to_u64()].clone())
+            if d == front { v.sides.push(0); continue }
+            v.sides.push(takes.len())
+            takes.push(take(0, o, first_pose, 0, d))
+        }
+    }
+    let fps: Vec<Pose> = []
+    for p in plan.poses {
+        if !o.pose.is_empty() && p.name != o.pose { continue }
+        if p.frames < 2 && plan.poses.len() < 2 { continue }
+        let frames: Vec<u64> = []
+        for i in 0..p.frames {
+            if i == 0 && p.name == first_pose { frames.push(0); continue }
+            frames.push(takes.len())
+            takes.push(take(0, o, p.name, i, front))
+        }
+        v.poses.push(Strip { name: "${p.name} ${p.frames}F ${p.fps.round().to_u32()}FPS", frames: move frames })
+        fps.push(Pose { name: p.name.clone(), frames: p.frames, fps: p.fps, loops: p.loops })
+    }
+    let own = takes.len()
+    if !o.alone && !files[0].uses("folk") {
+        if someone(files[0].style) is .Some(l) {
+            v.beside.push(takes.len())
+            takes.push(Take { file: files.len(), pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" })
+            files.push(move l)
+        }
+    }
+    for w in o.with {
+        v.beside.push(takes.len())
+        takes.push(Take { file: files.len(), pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" })
+        files.push(load(w)?)
+    }
+    v.all = develop(files, takes)?
+    let spent = ms_since(from)
+    let main: view Done = v.all[0]
+    let (l, u, r, d) = main.shot.bounds(false)
+    let text = "$name: ${l + r}x${u + d} px, $own ${if own == 1 { "picture" } else { "pictures" }} in $spent ms\n"
+
+    // What is new since the last look.
+    let memory = ".sprig/last/$name.bin"
+    let bytes: Vec<u8> = std.sys.Fs.read(memory) catch { _ => Vec.new() }
+    let olds = unpack_olds(bytes)
+    let now: Vec<Old> = []
+    let changed: u32 = 0
+    let places: Vec<str> = []
+    let parts: Map<str, u32> = Map.new()
+    for i in 0..own {
+        let shot: view Shot = v.all[i].shot
+        let k = shot.keep(takes[i].label)
+        for old in olds {
+            if old.key != k.key { continue }
+            let n = differ(old, k)
+            if n == 0 { continue }
+            changed += 1
+            if i == 0 { v.old = .Some(old.clone()) }
+            for j in 0..shot.argb.len() {
+                let x = j.to_i32() % k.w.to_i32() - k.ax
+                let y = j.to_i32() / k.w.to_i32() - k.ay
+                if shot.argb[j] != old.at(x, y) && shot.argb[j] != 0 {
+                    let part = v.all[i].scene.part_name(shot.frame.px[j].part)
+                    let before = parts.lookup(part) ?? 0
+                    parts.insert(move part, before + 1)
+                }
+            }
+        }
+        now.push(move k)
+    }
+    if olds.len() > 0 {
+        if changed == 0 { text.push("nothing changed since the last look\n") } else {
+            let list: Vec<(str, u32)> = []
+            for part in parts.keys() { list.push((part.clone(), parts.lookup(part) ?? 0)) }
+            list.sort_by() { a, b => { let (_, x) = a; let (_, y) = b; y.cmp(x) } }
+            text.push("changed in $changed of $own pictures:")
+            for i in 0..std.num.min(list.len(), 5) {
+                let (part, n) = list[i]
+                text.push("${if i > 0 { "," } else { "" }} $part $n px")
+            }
+            text.push("\n")
+        }
+    }
+    let _ = save(memory, pack_olds(now))?
+
+    // Defects.
+    let notes = inspect(v.all, v.sides, v.poses, fps)
+    let n: u32 = 0
+    for note in notes {
+        n += 1
+        if note.at is .Some(p) { v.spots.push(p); text.push("  [${v.spots.len()}] ${note.msg}\n") } else { text.push("  - ${note.msg}\n") }
+    }
+    if n == 0 { text.push("checks: all fine\n") }
+    if plan.params.len() > 0 { text.push("params: ${std.text.join(plan.params, " ")}\n") }
+    v.title = "$name   ${l + r}X${u + d} PX   ${plan.style.name}${if o.pose.is_empty() { "" } else { "   ${o.pose}" }}"
+    let out = if o.out.is_empty() { "out/$name.look.png" } else { o.out.clone() }
+    save_board(v.sheet(), out)?
+    text.push("sheet: $out (${ms_since(from)} ms in all)\n")
+    Answer { text: move text, pictures: [move out] }
+}
+
+fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> {
+    let notes = all[0].check("")
+    for k in sides {
+        if k == 0 { continue }
+        let named = all[k].check(DIRS[all[k].dir.to_u64()])
+        for m in named { notes.push(Note { msg: m.msg.clone(), at: .None }) }
+    }
+    if all[0].contrast() is .Some(n) { notes.push(move n) }
+    for n in all[0].scene.floating() { notes.push(Note { msg: n.msg.clone(), at: .None }) }
+    let every: Vec<u64> = if sides.len() > 0 { [k for k in sides] } else { [0] }
+    for n in hidden_parts(all, every) { notes.push(Note { msg: n.msg.clone(), at: .None }) }
+    for i in 0..poses.len() {
+        for n in motion(fps[i].name, all, poses[i].frames, fps[i].fps, fps[i].loops) { notes.push(Note { msg: n.msg.clone(), at: .None }) }
+    }
+    notes
+}
+
+/// Several assets, several seeds, or several values of one param, side by side.
+fn look_many(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let from = std.perf.now_ns()
+    let files: Vec<Loaded> = []
+    for f in o.files { files.push(load(f)?) }
+    let takes: Vec<Take> = []
+    let names: Vec<str> = []
+    let title = base_name(o.files[0])
+    if o.files.len() > 1 {
+        title = "LINE-UP"
+        for i in 0..files.len() {
+            let plan = build(files[i].code, Ask { sets: [] })?
+            takes.push(Take { file: i, pose: "", frame: 0, dir: o.dir ?? plan.front(), seed: o.seed, sets: [], label: "" })
+            names.push(base_name(o.files[i]))
+        }
+    } else {
+        let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+        let dir = o.dir ?? plan.front()
+        if o.vary.len() > 0 {
+            // Every value of the first, for every value of the second.
+            let rows: Vec<Vec<Setting>> = [[]]
+            for v in o.vary {
+                let more: Vec<Vec<Setting>> = []
+                for r in rows {
+                    for value in v.values {
+                        let one = r.clone()
+                        one.push(Setting { name: v.name.clone(), value: value.clone(), used: false })
+                        more.push(move one)
+                    }
+                }
+                rows = move more
+            }
+            for r in rows {
+                let label = ""
+                for s in r { label.push("${if label.is_empty() { "" } else { " " }}${s.name}=${s.value}") }
+                let sets = o.sets.clone()
+                for s in r { sets.push(s.clone()) }
+                takes.push(Take { file: 0, pose: o.pose.clone(), frame: 0, dir, seed: o.seed, sets: move sets, label: "" })
+                names.push(move label)
+            }
+        } else {
+            for i in 0..o.seeds {
+                takes.push(Take { file: 0, pose: o.pose.clone(), frame: 0, dir, seed: i, sets: o.sets.clone(), label: "" })
+                names.push("SEED $i")
+            }
+        }
+    }
+    if takes.len() > 48 { fail wrong("that makes ${takes.len()} pictures. Ask for 48 or less") }
+    let all = develop(files, takes)?
+    let text = "${all.len()} pictures in ${ms_since(from)} ms\n"
+    for i in 0..all.len() {
+        let (l, u, r, d) = all[i].shot.bounds(false)
+        text.push("  ${names[i]}: ${l + r}x${u + d} px")
+        for n in all[i].check("") { text.push("; ${n.msg}") }
+        text.push("\n")
+    }
+    let kind = if o.files.len() > 1 { "lineup" } else { "$title.many" }
+    let out = if o.out.is_empty() { "out/$kind.png" } else { o.out.clone() }
+    save_board(line_up(title, all, names), out)?
+    text.push("sheet: $out\n")
+    Answer { text: move text, pictures: [move out] }
+}

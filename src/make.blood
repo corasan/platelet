@@ -94,7 +94,10 @@ fn Scene.stand(mut s: Scene, by: Spot) {
     for i in 0..s.prims.len() { s.prims[i].spot = by.after(s.prims[i].spot) }
     for i in 0..s.solids.len() { s.solids[i].mid = by.put(s.solids[i].mid) }
     for i in 0..s.tufts.len() { s.tufts[i].spot = by.after(s.tufts[i].spot) }
-    for i in 0..s.stamps.len() { s.stamps[i].at = by.put(s.stamps[i].at) }
+    for i in 0..s.stamps.len() {
+        s.stamps[i].at = by.put(s.stamps[i].at)
+        if s.stamps[i].face is .Some(d) { s.stamps[i].face = .Some(by.turn(d)) }
+    }
     for i in 0..s.marks.len() { s.marks[i].at = by.put(s.marks[i].at) }
     for i in 0..s.fx.len() { s.fx[i].spot = by.after(s.fx[i].spot) }
 }
@@ -733,7 +736,7 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             let p = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
             let foot = m.flag_arg(c, at, mut a, "foot", false)?
             a.done(c, "at foot")?
-            m.scene.marks.push(Mark { name: move name, at: m.spot.put(p), foot })
+            m.scene.marks.push(Mark { name: move name, at: m.spot.put(p), raw: m.spot.put(p), foot })
         }
         "leaves" => m.leaves(c, at)?,
         "fx" => m.fx_command(c, at)?,
