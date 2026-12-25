@@ -33,7 +33,7 @@ jobs:
           - { name: linux-x64, on: ubuntu-24.04, target: x86_64-unknown-linux-musl, test: true }
           - { name: linux-arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, test: true }
           - { name: macos-arm64, on: macos-15, target: "", test: true }
-          - { name: macos-x64, on: macos-15, target: macos-x64, test: false }
+          - { name: macos-x64, on: macos-15, target: macos-x64, test: false, lto: full }
     steps:
       - uses: actions/checkout@v7
       - name: A tag has to fit the version in package.blood
@@ -49,6 +49,9 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-dev
       - run: tools/build.sh ${{ matrix.target }}
+        env:
+          # Blood 0.0.22 can't compile for Intel Macs in parts.
+          BLOOD_LTO: ${{ matrix.lto || 'thin' }}
       - name: The packed styles, kits and guide have to be committed
         run: git diff --exit-code
       - if: matrix.test
