@@ -24,13 +24,16 @@ ramp leaf #1c2c14 #2b411c #3d5826 #527033 #6b8a42 #8ba458
 ramp grass #35461d #465b26 #587030 #6b843a #809848 #98ac5c
 ramp dirt #2a2119 #46382a #63503c #7d674e #968063 #b09a7c
 ramp iron #17181a #2a2c2f #42454a #5d6167 #7c8188 #a4a9ae
+ramp steel #232529 #3c4046 #5a5f66 #7b8189 #9da3aa #c6cacd
+ramp coal #131315 #212225 #323439 #474a50 #63676e #8b8f96
+ramp leather #21150e #3d291c #5c402b #7a583c #987351 #b8946d
 ramp gold #3f2a0e #6d4a18 #9a6c26 #c4923a #dfb55c #f3da94
 ramp sack #5a4a33 #7b6748 #9a845f #b59d76 #cbb58d #decba8
 ramp red #3a1212 #611c1a #8a2824 #ab3a30 #c45644 #d98468
 ramp blue #141f38 #203256 #2d4776 #3e6096 #5b80b2 #86a6cc
 ramp cream #8a7d66 #ab9c80 #c9b999 #dccdae #ebdec2 #f7eedb
 ramp skin #5a3626 #85543b #ad7655 #c99372 #ddb08e #efcbad
-ramp hair #1c120c #33211a #4e3425 #6a4a34 #876248 #a78264
+ramp brown #1c120c #33211a #4e3425 #6a4a34 #876248 #a78264
 ramp window #10181c #1c292d #26343a #3a4d54 #51666b #7b9296
 ramp lamp #6a3010 #a3541a #d98a2c #f5bb4e #ffdf8a #fff4cc
 ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf

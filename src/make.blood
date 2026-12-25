@@ -71,6 +71,9 @@ pub fn build(c: Code, ask: Ask) -> Scene fails { Oops } {
     m.bind(c, "dir", .Word(dir_id))
     m.bind(c, "seed", .Num(ask.seed.to_f64()))
     m.bind(c, "person", .Num(1.0))
+    m.bind(c, "px", .Num(1.0 / 32.0))
+    let soft_id = m.id(c, "soft")
+    m.bind(c, "finish", .Word(soft_id))
     for root in c.roots { m.run_lines(c, root, false, ask.frame)? }
     for s in m.sets {
         if !s.used {
@@ -130,6 +133,18 @@ fn Make.id(mut m: Make, c: Code, word: str) -> u32 {
 fn Make.bind(mut m: Make, c: Code, name: str, val: Val) {
     let sym = m.id(c, name)
     m.env.push(Bind { sym, val })
+}
+
+/// Changes one of the names that every file has from the start, wherever we are.
+fn Make.tell(mut m: Make, c: Code, name: str, val: Val) {
+    let sym = m.id(c, name)
+    for i in 0..m.env.len() { if m.env[i].sym == sym { m.env[i].val = val; return } }
+}
+
+/// Ends a block: its names go, but what it gives out stays.
+fn Make.leave(mut m: Make, top: u64, outs: u64) {
+    m.env.truncate(top)
+    for i in outs..m.outs.len() { m.env.push(m.outs[i]) }
 }
 
 fn Make.slot(m: Make, sym: u32) -> Option<u64> {
@@ -496,8 +511,9 @@ fn Make.call_fun(mut m: Make, c: Code, at: u32) -> Val fails { Oops } {
 /// Runs a block. Names that begin in it end with it, unless `keep`.
 fn Make.run_lines(mut m: Make, c: Code, at: u32, scoped: bool, frame: u32) fails { Oops } {
     let top = m.env.len()
+    let outs = m.outs.len()
     for kid in c.nodes[at.to_u64()].kids { m.run(c, kid, frame)? }
-    if scoped { m.env.truncate(top) }
+    if scoped { m.leave(top, outs) }
 }
 
 fn Make.run(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
@@ -550,9 +566,10 @@ fn Make.run(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             }
             for v in vals {
                 let top = m.env.len()
+                let outs = m.outs.len()
                 m.env.push(Bind { sym: n.sym, val: v })
                 m.run_lines(c, n.kids[1], true, frame)?
-                m.env.truncate(top)
+                m.leave(top, outs)
             }
         }
         .Block => m.run_lines(c, at, true, frame)?,
@@ -714,11 +731,11 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             if m.ask_pose.is_empty() {
                 m.ask_pose = name.clone()
                 let w = m.id(c, name)
-                m.bind(c, "pose", .Word(w))
+                m.tell(c, "pose", .Word(w))
             }
             if m.ask_pose == name {
                 let t = frame.to_f64() / (if loops { frames } else { (frames - 1.0).max(1.0) })
-                m.bind(c, "t", .Num(t))
+                m.tell(c, "t", .Num(t))
             }
             m.scene.poses.push(Pose { name: move name, frames: frames.to_u32(), fps: fps.to_f32(), loops })
         }
@@ -787,6 +804,7 @@ fn Make.call_def(mut m: Make, c: Code, at: u32, d: u32, frame: u32) fails { Oops
     m.calls += 1
     m.run_lines(c, def.kids[0], false, frame)?
     m.calls -= 1
+    for i in outs..m.outs.len() { if m.slot(m.outs[i].sym) is .Some(k) { m.outs[i].val = m.env[k].val } }
     m.env.truncate(top)
     m.base = base
     // What the def gives out lives on where it was called.
@@ -951,11 +969,16 @@ fn Make.style_command(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
     match n.text {
         "style" | "use" => {}       // the loader has already put those files in front of this one
         "name" => { if m.title(c, at)? is .Some(t) { m.scene.style.name = move t } }
-        "scale" => m.scene.style.scale = m.one(c, at)?,
+        "scale" => {
+            let v = m.one(c, at)?
+            if v <= 0.0 { fail oops(c, at, "scale is the number of pixels for one unit, so it has to be more than 0") }
+            m.scene.style.scale = v
+            m.tell(c, "px", .Num(1.0 / v.to_f64()))
+        }
         "person" => {
             let p = m.one(c, at)?
             m.scene.style.person = p
-            m.bind(c, "person", .Num(p.to_f64()))
+            m.tell(c, "person", .Num(p.to_f64()))
         }
         "max_height" => m.scene.style.max_height = m.one(c, at)?,
         "fps" => m.scene.style.fps = m.one(c, at)?,
@@ -991,6 +1014,8 @@ fn Make.style_command(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
         }
         "finish" => {
             let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: finish inked") }
+            let sym = m.id(c, name)
+            m.tell(c, "finish", .Word(sym))
             m.scene.style.finish = match name {
                 "soft" => Finish.Soft,
                 "inked" => Finish.Inked,

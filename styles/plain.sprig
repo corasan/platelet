@@ -20,6 +20,10 @@ ramp teal #10243c #184660 #23707f #3a9d9b #74cbb4 #c8f3d8
 ramp blue #14183c #202f66 #2f5296 #4680c0 #76b2de #bfe4f4
 ramp purple #1e1236 #3c2262 #64388c #9058ae #bd88cc #e9c4e4
 ramp skin #2a1410 #83503a #bd8063 #e2a67f #f4bf98 #fbd9b9
+ramp steel #14161c #30343e #50565f #767d85 #9da5aa #d6dad8
+ramp coal #0a0a0e #1c1e25 #2f323c #474b57 #696e7a #a0a4ad
+ramp leather #160c08 #3b231a #5e3825 #7f5234 #9f6e46 #c49765
+ramp gold #1e1006 #533515 #865c24 #bb8c41 #dfb65f #f7e4a8
 ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
 
 ground green step=1.6

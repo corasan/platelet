@@ -1,0 +1,265 @@
+# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
+# One call draws somebody in every pose, from all eight sides:
+#
+#   style forest
+#   use folk
+#   folk_poses
+#   folk hair=red cut=long shirt=moss trousers=leather
+#
+# After the call you know where things are, to put gear on: head, neck, chest, hip, hand_r, hand_l,
+# elbow_r, elbow_l (points), grip (the way the right hand points a tool), k (his size).
+
+def folk_poses() {
+  pose idle frames=2 fps=2
+  pose walk frames=6 fps=10
+  pose swing frames=3 fps=12 loop=no
+  pose carry frames=6 fps=10
+}
+
+# Thick strands of hair. Each one goes from the head to its tip: x is forward, y is left, z is up.
+let locks_swept = [
+  [(.08,.11,.12), (.14,.14,.04)], [(.10,.06,.13), (.172,.085,.055)], [(.11,0,.14), (.182,.03,.072)],
+  [(.10,-.07,.13), (.165,-.04,.085)], [(.08,-.11,.11), (.135,-.13,.055)], [(.02,0,.165), (.10,.06,.205)],
+  [(-.04,-.06,.16), (.01,-.03,.225)], [(-.06,.06,.15), (-.05,.13,.195)], [(-.08,.125,.02), (-.10,.19,-.055)],
+  [(-.08,-.125,.02), (-.10,-.19,-.055)], [(-.12,.06,-.03), (-.17,.09,-.085)], [(-.12,-.06,-.03), (-.17,-.09,-.085)],
+  [(-.14,0,-.02), (-.20,.01,-.075)], [(-.12,-.06,.10), (-.20,-.08,.02)],
+]
+let locks_messy = [
+  [(.09,.08,.12), (.155,.105,.062)], [(.10,.02,.13), (.175,.035,.07)], [(.10,-.05,.13), (.17,-.055,.058)],
+  [(0,-.08,.15), (.02,-.14,.225)], [(.03,.04,.16), (.08,.08,.235)], [(-.06,0,.16), (-.10,.01,.245)],
+  [(-.07,.13,.05), (-.09,.225,.075)], [(-.07,-.13,.05), (-.09,-.225,.085)], [(-.09,.12,-.02), (-.11,.20,-.05)],
+  [(-.09,-.12,-.02), (-.11,-.20,-.045)], [(-.12,.07,-.05), (-.18,.11,-.09)], [(-.12,-.07,-.05), (-.18,-.11,-.09)],
+  [(-.13,.04,.09), (-.21,.07,.03)], [(-.13,-.05,.08), (-.21,-.07,.01)], [(-.14,0,0), (-.19,0,-.10)],
+]
+let locks_long = [
+  [(.09,.10,.12), (.13,.15,.0)], [(.10,.04,.14), (.172,.085,.06)], [(.10,-.05,.14), (.165,-.07,.065)], [(.09,-.10,.12), (.13,-.15,.0)],
+  [(-.02,.13,.05), (.0,.17,-.20)], [(-.02,-.13,.05), (.0,-.17,-.20)], [(-.08,.11,.02), (-.09,.15,-.26)], [(-.08,-.11,.02), (-.09,-.15,-.26)],
+  [(-.13,.05,.02), (-.17,.07,-.30)], [(-.13,-.05,.02), (-.17,-.07,-.30)], [(-.14,0,.02), (-.19,0,-.32)],
+]
+let locks_short = [
+  [(.09,.08,.12), (.14,.10,.085)], [(.10,0,.14), (.16,.01,.095)], [(.09,-.08,.12), (.14,-.10,.085)],
+]
+
+# A point on the chest, which turns with the shoulders. z counts down from the neck.
+def on_chest(p, twist, bend, neck_z) = turnz((p.x, p.y, 0), twist) + (bend, 0, neck_z + p.z)
+
+# Where a hanging arm ends that swings forward by an angle and out to the side.
+def arm_end(from, angle, length, away) = from + (sin(angle), away, -cos(angle)) * length
+
+def folk(
+  hair=brown, cut=swept, beard=none, face=yes, eyes=brown,
+  skin=skin, shirt=red, trousers=coal, boots=leather, belt=leather, scarf=none, skirt=none, sleeves=yes,
+  size=1, head_size=1, tool=no, lift=none,
+) {
+  views 8
+  if finish != relight {
+    finish inked
+    lean 17.2
+  }
+  out k = size * person
+
+  # --- What the pose does with the body. All lengths are for somebody of size 1. ---
+  let going = pose == walk || pose == run || pose == carry
+  let s = going ? sin(t * 360) : 0
+  let c = going ? cos(t * 360) : 0
+  let u = t
+  let step = pose == run ? 46 : 35.5
+  let breath = pose == idle ? frame % 2 : 0
+  let bob = going ? .022 * abs(c) : -.009 * breath
+  let down = pose == swing ? track(u, [.03, .05, .07]) : 0
+  let bend = pose == swing ? track(u, [-.03, .065, .12]) : pose == run ? .08 : going ? .032 : 0
+  let twist = pose == swing ? track(u, [-37, 6, 40]) : -11.5 * s
+  let fore = pose == swing ? track(u, [26, 40, 46]) : 0
+  let trail = going ? .24 + .03 * sin(t * 720) : pose == swing ? .30 : .05 + .01 * breath
+  let hip_z = .275 - down + bob * .5
+  let neck_z = .585 - down + bob
+  let lit = finish == relight
+
+  paint p_shirt = cloth color=shirt
+  paint p_legs = cloth color=trousers
+  paint p_boot = plain color=boots wear=.2
+  paint p_belt = plain color=belt base=(lit ? 1.4 : 2)
+  paint p_skin = skin color=skin base=3
+
+  place scale=k {
+    # --- Legs ---
+    for sd in [-1, 1] {
+      let which = sd < 0 ? r : l
+      let a = going ? sd * s * step : sd * fore
+      let up = going ? max(0, sd * c) * (pose == run ? .11 : .075) : 0
+      let wide = going ? .070 : pose == swing ? .092 : .082
+      let top = (0, sd * .064, hip_z)
+      let foot = reach(top, (sin(a) * .27, sd * wide, .045 + up), .25)
+      let joint = knee(top, foot, .126, (1, sd * .2, 0))
+      part "leg_$which" {
+        rod from=top to=joint r=.058 r2=.050 paint=p_legs
+        rod from=joint to=foot r=.050 r2=.040 paint=p_legs
+        part boot {
+          rod from=(joint * .45 + foot * .55) to=foot r=.053 r2=.045 paint=p_boot
+          rod from=foot to=(foot + (.052, sd * .008, -.004)) r=.045 r2=.039 paint=p_boot
+        }
+      }
+      mark "foot_$which" at=(foot - (0, 0, .045)) foot=yes
+    }
+
+    # --- Body ---
+    let ribs = (bend, 0, neck_z - .110)
+    let waist = (bend * .4, 0, hip_z + .055)
+    part body {
+      ball at=ribs r=.088,.128,.112 turn=twist paint=p_shirt
+      rod from=waist to=ribs r=.086 r2=.094 paint=p_shirt
+      if skirt == none {
+        can at=(bend * .2, 0, hip_z - .005) h=.100 r=.122 r2=.092 paint=p_shirt
+      } else {
+        paint p_skirt = cloth color=skirt
+        can from=(bend * .1 - s * .01, 0, .075) to=(bend * .3, 0, hip_z + .05) r=.172 r2=.092 paint=p_skirt
+      }
+      part belt {
+        can at=(bend * .35, 0, hip_z + .066) h=.034 r=.102 paint=p_belt
+        box at=(bend * .35 + .100, 0, hip_z + .066) size=.020,.048,.040 round=.004 paint=gold
+      }
+    }
+    if scarf != none {
+      paint p_scarf = cloth color=scarf
+      let tail = (bend - .080, .030, neck_z - .01)
+      let middle = tail + (-.04 - trail * .3, .01, -.08)
+      part scarf {
+        ball at=(bend + .006, 0, neck_z - .012) r=.096,.108,.042 paint=p_scarf
+        rod from=tail to=middle r=.034 r2=.030 paint=p_scarf
+        rod from=middle to=(middle + (-trail * .6, .02 + .03 * s, -.10 + trail * .28)) r=.030 r2=.016 paint=p_scarf
+      }
+    }
+
+    # --- Head ---
+    let hd = (bend + .014, 0, neck_z + .140 * head_size)
+    place at=hd scale=head_size {
+      part head {
+        ball at=0,0,0 r=.140,.139,.146 paint=p_skin
+        ball at=.034,0,-.070 r=.098,.100,.082 paint=p_skin
+        if dir == e || dir == w { ball at=.143,0,-.066 r=.020,.015,.017 paint=p_skin }
+        part ear { for sd in [-1, 1] { ball at=(-.026, sd * .144, -.040) r=.027,.020,.033 paint=p_skin } }
+      }
+      if hair != none && cut != bald {
+        paint p_hair = hair color=hair base=(lit ? 2.5 : 3)
+        part hair {
+          ball at=-.022,0,.038 r=.163,.165,.150 paint=p_hair
+          # The space for the face, back to the ears.
+          cut ball at=.165,0,-.085 r=.250,.420,.190
+          let locks = cut == messy ? locks_messy : cut == long ? locks_long : cut == short ? locks_short : locks_swept
+          for sd in [-1, 1] { rod from=(-.06, sd * .130, .07) to=(-.085, sd * .172, -.030) r=.052 r2=.010 paint=p_hair }
+          for i in 0..len(locks) {
+            part "lock$i" { rod from=locks[i][0] to=locks[i][1] r=.052 r2=.010 paint=p_hair }
+          }
+        }
+      }
+      if beard != none {
+        paint p_beard = hair color=beard base=(lit ? 2.5 : 3)
+        part beard {
+          ball at=.062,0,-.112 r=.088,.100,.066 paint=p_beard
+          for sd in [-1, 1] { rod from=(.0, sd * .125, -.040) to=(.045, sd * .085, -.120) r=.030 r2=.040 paint=p_beard }
+        }
+      }
+      if face { folk_face eyes=eyes skin=skin beard=beard != none tiny=(k < px * 50) }
+    }
+    out head = hd
+
+    # --- Arms ---
+    for sd in [-1, 1] {
+      let which = sd < 0 ? r : l
+      let shoulder = on_chest((0, sd * .134, -.060), twist, bend, neck_z)
+      let hang = arm_end(shoulder, -sd * s * (pose == run ? 60 : 34) + 7, .214, sd * .24)
+      let way = (-.8, sd * .5, -.1)
+      let half = .114
+      if pose == carry || lift == both {
+        hang = shoulder + (.02, sd * .055, .335)
+        way = (.2, sd, 0)
+        half = .175
+      } else if sd < 0 && pose == swing {
+        hang = arm_end(shoulder, track(u, [155, 92, 34]), .225, -.12)
+      } else if sd < 0 && tool == lantern {
+        hang = arm_end(shoulder, 69 + 3.5 * s, .214, -.10)
+      } else if tool != no && tool != none && tool != lantern {
+        hang = sd < 0 ? arm_end(shoulder, 26 + s * 11.5, .214, -.30) : arm_end(shoulder, 31 - s * 7, .198, .28)
+      }
+      let hand = reach(shoulder, hang, half * 1.99)
+      let elbow = knee(shoulder, hand, half, way)
+      part "arm_$which" {
+        rod from=shoulder to=elbow r=.047 r2=.043 paint=p_shirt
+        rod from=elbow to=(elbow * .6 + hand * .4) r=.043 r2=.039 paint=(sleeves ? p_shirt : p_skin)
+        rod from=(elbow * .55 + hand * .45) to=hand r=.036 paint=p_skin
+        if sleeves { part cuff { rod from=(elbow * .42 + hand * .58) to=(elbow * .22 + hand * .78) r=.042 paint=p_belt } }
+        ball at=hand r=.041,.038,.041 paint=p_skin
+      }
+      if sd < 0 {
+        out hand_r = hand
+        out elbow_r = elbow
+      } else {
+        out hand_l = hand
+        out elbow_l = elbow
+      }
+    }
+  }
+  # The same places in the size of the asset, for whoever puts gear on.
+  head = head * k
+  out neck = (bend, 0, neck_z) * k
+  out chest = (bend, 0, neck_z - .110) * k
+  out hip = (0, 0, hip_z) * k
+  hand_r = hand_r * k
+  hand_l = hand_l * k
+  elbow_r = elbow_r * k
+  elbow_l = elbow_l * k
+  out grip = pose == swing ? turnz(track(u, [(-.55, 0, .85), (.75, 0, .65), (.95, 0, -.30)]), twist) : unit((.45, 0, .9))
+  mark hand_r at=hand_r
+  mark hand_l at=hand_l
+  mark head at=head
+}
+
+# The face is placed pixel by pixel: K line, W white, B iris, D shade, M mouth.
+def folk_face(eyes, skin, beard, tiny) {
+  key K=[ink,0] W=[steel,5] B=[eyes,2] D=[skin,2] M=[skin,1]
+  if tiny {
+    if dir == s { stamp face on=head x=-3 {
+      | K...K
+    } }
+    if dir == se || dir == sw { stamp face on=head x=-1 flip=(dir == sw) {
+      | K..K
+    } }
+    if dir == e || dir == w { stamp face on=head x=2 flip=(dir == w) {
+      | K
+    } }
+  } else {
+    if dir == s { stamp face on=head x=-6 {
+      | KK........KK
+      | .KKK....KKK.
+      | .WKK....KKW.
+      | .WBK....KBW.
+      | ............
+      | .....DD.....
+    } }
+    if dir == se || dir == sw { stamp face on=head x=-3 flip=(dir == sw) {
+      | KK........
+      | .KKK...KKK
+      | .WKK..KKW.
+      | .WBK..KBW.
+      | ..........
+      | ......D...
+    } }
+    if dir == e || dir == w { stamp face on=head x=3 flip=(dir == w) {
+      | ......
+      | .KKKK.
+      | ..WKK.
+      | ..WBK.
+    } }
+    if !beard {
+      if dir == s { stamp mouth on=head x=-2 y=7 {
+        | MMMM
+      } }
+      if dir == se || dir == sw { stamp mouth on=head x=1 y=7 flip=(dir == sw) {
+        | MMM
+      } }
+      if dir == e || dir == w { stamp mouth on=head x=6 y=7 flip=(dir == w) {
+        | MMM
+      } }
+    }
+  }
+}
