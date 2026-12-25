@@ -121,3 +121,7 @@ the names and places of things. So a picture can be compared with the last one, 
 blood test
 ./build/platelet check examples/*.platelet
 ```
+
+## License
+
+[MIT](LICENSE), for the program, the styles, the kits and the examples.
