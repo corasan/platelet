@@ -208,3 +208,24 @@ test "a rope that ends in a wheel is found, and so are things inside each other"
         assert !say("check axle.sprig").contains("runs into")
     }
 }
+
+test "light between a roof and its wall is found, and an overhang is fine" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        // The wall was flatter than the roof, so the grass showed between them.
+        let house = """
+            style sunlit
+            part wall {
+              box on=(0, 0, 0) size=(4, 4, 2 + UP) paint=boards
+              prism on=(0, 0, 2 + UP) size=(4, 4, 2.2) ridge=x paint=boards
+            }
+            part roof { for e in [-1, 1] { place at=(0, 0, 4.7) turn=(e * -47.7, 0, 0) { box at=(0, e * 1.8, 0) size=(5, 3.6, .1) paint=boards } } }
+            """
+        put("open.sprig", house.replace("UP", "0"))
+        assert say("check open.sprig").contains("light falls through between 'roof' (line 6) and 'wall' (line 2)")
+        put("shut.sprig", house.replace("UP", ".48"))
+        assert !say("check shut.sprig").contains("light falls")
+        // A lamp under its arm and a knob on a cone have air beside them, and nobody minds.
+        put("knob.sprig", "style sunlit\npart top { cone from=(0, 0, 0) to=(0, 0, 2) r=1.5 r2=.1 paint=boards }\npart knob { ball at=(0, 0, 2.2) r=.3 paint=red }\n")
+        assert !say("check knob.sprig").contains("light falls")
+    }
+}

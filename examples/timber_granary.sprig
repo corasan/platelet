@@ -34,9 +34,11 @@ part floor_ {
   for y in [-1.6, 0, 1.6] { beam from=(-long - .1, y, .86) to=(long + .1, y, .86) size=(.2, .18) paint=beam_ }
   for i in 0..9 { beam from=(-long + i * long / 4, -wide - .12, .98) to=(-long + i * long / 4, wide + .12, .98) size=(.12, .10) paint=beam_ }
 }
+# The walls go up into the roof, so no light falls through between them.
+let up = ridge - top_ - wide * slope - .03
 part walls {
-  box on=(0, 0, low) size=(long * 2, wide * 2, top_ - low) paint=darkwood
-  prism on=(0, 0, top_) size=(long * 2, wide * 2, wide * slope) ridge=x paint=darkwood
+  box on=(0, 0, low) size=(long * 2, wide * 2, top_ + up - low) paint=darkwood
+  prism on=(0, 0, top_ + up) size=(long * 2, wide * 2, wide * slope) ridge=x paint=darkwood
 }
 
 # x is the way out of the wall, u runs along it from its left end.

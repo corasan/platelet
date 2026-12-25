@@ -58,6 +58,9 @@ Put your own into it as well: `loose { part anvil { ... } }`. The part around a 
 axle its wheel. If it belongs in another part, name that one: `loose meets=water { part millwheel { ... } }`.
 What hangs on a rope is looked at without it. Two parts of a building may always share room.
 
+Let a wall end inside of its roof, not below it. A gable that is a little flatter than its roof leaves a slit, and
+the grass behind the house shows in it. Every look tells you from all sides where light falls through like this.
+
 ## Color
 `paint=red` takes a ramp of the style: six steps from dark (0) to light (5). The light picks the step.
 ```sprig

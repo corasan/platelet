@@ -47,9 +47,12 @@ part doorframe {
   box on=(1.3, ly / 2 + .45, 0) size=(1.5, .7, .14) round=.03 paint=quoin
 }
 
+# The walls go up into the roof, so no light falls through between them.
+let steep = rise / (ly / 2 + .45)
+let up = rise - (ly / 2 + .12) * steep - .03
 part wall {
-  box on=(0, 0, z1) size=(lx + .24, ly + .24, z2 - z1) paint=wall_
-  prism on=(0, 0, z2) size=(lx + .24, ly + .24, rise * .90) ridge=x paint=wall_
+  box on=(0, 0, z1) size=(lx + .24, ly + .24, z2 + up - z1) paint=wall_
+  prism on=(0, 0, z2 + up) size=(lx + .24, ly + .24, (ly / 2 + .12) * steep) ridge=x paint=wall_
   for s in [-1, 1] {
     for x in [-1.3, .55, 1.75] { cut box at=(s * x, s * (ly / 2 + .12), 3.5) size=(.7, .5, .95) }
     for y in [-.85, .85] { cut box at=(s * (lx / 2 + .12), y, 3.5) size=(.5, .7, .95) }

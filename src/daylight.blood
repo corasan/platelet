@@ -1,0 +1,135 @@
+/// Finds places where light falls through a building: a roof that doesn't reach its wall.
+/// Each part is fine by itself, and nothing hangs in the air, so only the light gives it away.
+namespace sprig
+
+/// What lies right above or below a point on a line of sight.
+@derive(Copy)
+struct Near { part: u32, far: f32 }
+
+/// The first body within `most` of `p`, straight up (way 1) or down (way -1).
+fn Scene.straight(s: Scene, some: [u64], p: V3, way: f32, most: f32) -> Near {
+    let out = Near { part: NONE, far: most }
+    let tol = 0.05 / s.style.scale
+    for i in some {
+        let b = s.solids[i]
+        let go: f32 = 0.0
+        for _ in 0..24u32 {
+            let d = s.dist(b, v3(p.x, p.y, p.z + way * go))
+            if d < tol { out = Near { part: b.part, far: go }; break }
+            go += d
+            if go >= out.far { break }
+        }
+    }
+    out
+}
+
+/// Bodies that may well have air around them: loose things, ropes and bars, twigs and leaves.
+fn Scene.airy(s: Scene, b: Solid) -> bool {
+    let p = s.prims[b.first.to_u64()]
+    b.loose != 0 || p.form == .Rod || s.paints[p.paint.to_u64()].look == .Bark || b.reach * s.style.scale < 2.0
+}
+
+/// The two parts that this line of sight passes between, if they nearly touch: one right above it, one right below.
+/// Next to a knob on a roof there is such a place too, but there the line is out in the open again at once. Between
+/// a roof and its wall it runs through a tunnel that is longer than it is high.
+fn Scene.slit(s: Scene, some: [u64], from: V3, toward: V3, most: f32) -> Option<(u32, u32)> {
+    let near: Vec<u64> = []
+    let low: f32 = 1000000.0
+    let high: f32 = -1000000.0
+    for i in some {
+        let b = s.solids[i]
+        let along = b.mid.sub(from).dot(toward)
+        let room = b.reach + most
+        if b.mid.sub(from.add(toward.mul(along))).len() > room { continue }
+        near.push(i)
+        low = low.min(along - room)
+        high = high.max(along + room)
+    }
+    let step = 0.5 / s.style.scale
+    let best: Option<(u32, u32)> = .None
+    let tight = most
+    let long: f32 = 0.0
+    let t = low
+    while t < high {
+        let p = from.add(toward.mul(t))
+        t += step
+        let up = s.straight(near, p, 1.0, most)
+        if up.part == NONE { continue }
+        let down = s.straight(near, p, -1.0, most - up.far)
+        if down.part == NONE || s.parts[down.part.to_u64()].thing == s.parts[up.part.to_u64()].thing { continue }
+        long += step
+        if up.far + down.far < tight { tight = up.far + down.far; best = .Some((up.part, down.part)) }
+    }
+    if long < tight || long < 0.25 * s.style.person { .None } else { best }
+}
+
+/// Every place in this picture where the ground shows between a part and the one it should rest on.
+pub fn Done.daylight(d: Done, label: str) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let s: view Scene = d.scene
+    let f: view Frame = d.shot.frame
+    // An arm may hang in front of a body, and a chin over a breast.
+    for p in s.paints { if p.look == .Skin { return out } }
+    let cam = s.style.camera()
+    let most = 0.35 * s.style.person
+    let w = f.w.to_i32()
+    let h = f.h.to_i32()
+    let reach = (most * s.style.scale).ceil().to_i32() + 1
+    let some: Vec<u64> = [i for i in 0..s.solids.len() if !s.airy(s.solids[i])]
+    // Which pair of parts each empty pixel lies between.
+    let between: Vec<u64> = Vec.filled(f.px.len(), 0u64)
+    for x in 0..w {
+        for y in 0..h {
+            let i = (y * w + x).to_u64()
+            if d.shot.argb[i] != 0 { continue }
+            let above = false
+            let below = false
+            for k in 1..reach + 1 {
+                if f.at(x, y - k).flags & HIT != 0 { above = true }
+                if f.at(x, y + k).flags & HIT != 0 { below = true }
+            }
+            if !above || !below { continue }
+            let from = cam.right.mul((x - f.ax).to_f32() / cam.scale).sub(cam.up.mul((y - f.ay).to_f32() / cam.scale))
+            if s.slit(some, from, cam.toward, most) is .Some(c) {
+                let (up, down) = c
+                between[i] = up.to_u64() * 65536 + down.to_u64() + 1
+            }
+        }
+    }
+    let told: Vec<u64> = []
+    for i in 0..between.len() {
+        let pair = between[i]
+        if pair == 0 { continue }
+        let known = false
+        for t in told { if t == pair { known = true } }
+        if known { continue }
+        let count: u32 = 0
+        let sx: i32 = 0
+        let sy: i32 = 0
+        for j in i..between.len() {
+            if between[j] != pair { continue }
+            count += 1
+            sx += j.to_i32() % w
+            sy += j.to_i32() / w
+        }
+        told.push(pair)
+        if count < 3 { continue }
+        let up = s.parts[((pair - 1) / 65536)]
+        let down = s.parts[((pair - 1) % 65536)]
+        // The flagged pixel nearest to the middle, so that the mark is on the slit.
+        let mx = sx / count.to_i32()
+        let my = sy / count.to_i32()
+        let at = (i.to_i32() % w, i.to_i32() / w)
+        let best: i32 = 1000000000
+        for j in i..between.len() {
+            if between[j] != pair { continue }
+            let jx = j.to_i32() % w
+            let jy = j.to_i32() / w
+            let far = (jx - mx) * (jx - mx) + (jy - my) * (jy - my)
+            if far < best { best = far; at = (jx, jy) }
+        }
+        let (px, py) = at
+        out.push(Note { msg: "light falls through between '${up.name}' (line ${up.line}) and '${down.name}' (line ${down.line})${if label.is_empty() { "" } else { " facing $label" }}: $count px show what is behind. Let one reach into the other", at: .Some((px - f.ax, py - f.ay)) })
+    }
+    out
+}

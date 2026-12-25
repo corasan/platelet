@@ -343,6 +343,8 @@ fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> 
         let named = all[k].check(DIRS[all[k].dir.to_u64()])
         for m in named { notes.push(Note { msg: m.msg.clone(), at: .None }) }
     }
+    for n in all[0].daylight("") { notes.push(Note { msg: n.msg.clone(), at: n.at }) }
+    for k in sides { if k != 0 { for n in all[k].daylight(DIRS[all[k].dir.to_u64()]) { notes.push(Note { msg: n.msg.clone(), at: .None }) } } }
     if all[0].contrast() is .Some(n) { notes.push(move n) }
     for n in all[0].bare() { notes.push(Note { msg: n.msg.clone(), at: n.at, fact: true }) }
     for n in all[0].scene.clashes() { notes.push(Note { msg: n.msg.clone(), at: n.at }) }

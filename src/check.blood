@@ -146,6 +146,8 @@ pub fn Done.bare(d: Done) -> Vec<Note> {
 /// How much of it has nearly the color of the ground.
 pub fn Done.contrast(d: Done) -> Option<Note> {
     let s: view Style = d.scene.style
+    // A kit by itself has no colors yet.
+    if s.ramps.len() == 0 { return .None }
     let g = s.ground_color(s.ground_step, false)
     let same: u32 = 0
     let all: u32 = 0
