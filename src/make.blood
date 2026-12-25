@@ -1,0 +1,1034 @@
+/// Runs a file and collects the shapes it asks for. The same question always gives the same scene.
+namespace sprig
+
+/// A vector of 2 to 4 numbers.
+@derive(Copy, Eq)
+pub struct V4 { x: f64, y: f64, z: f64, w: f64, n: u32 }
+
+@derive(Copy, Eq)
+pub enum Val { Num(f64), Vec(V4), Word(u32), Color(u32), List(u32) }
+
+@derive(Copy)
+struct Bind { sym: u32, val: Val }
+
+struct Named { name: str, val: Val, line: u32, used: bool }
+
+struct Args { of: str, file: u32, line: u32, pos: Vec<Val>, named: Vec<Named> }
+
+@derive(Copy)
+struct Key { letter: u8, ramp: u32, step: f32, glow: bool }
+
+pub struct Setting { name: str, value: str, used: bool }
+
+/// Which picture somebody asks for.
+pub struct Ask {
+    pose: str = "",
+    frame: u32 = 0,
+    dir: u32 = 7,
+    seed: u32 = 0,
+    sets: Vec<Setting>,
+}
+
+pub struct Make {
+    scene: Scene,
+    ask_pose: str,
+    ask_seed: u32,
+    sets: Vec<Setting>,
+    env: Vec<Bind>,
+    base: u64,
+    globals: u64,
+    outs: Vec<Bind>,
+    defs: Map<u32, u32>,
+    paint_ids: Map<u32, u32>,
+    lists: Vec<Vec<Val>>,
+    extra: Vec<str>,
+    keys: Vec<Key>,
+    spot: Spot,
+    part: u32,
+    layer: u32,
+    paint: u32,
+    solid_from: u64,
+    calls: u32,
+    steps: u64,
+}
+
+const MOST_STEPS: u64 = 3_000_000
+
+/// Runs every file of the code in order and answers the scene, turned to the direction that was asked for.
+pub fn build(c: Code, ask: Ask) -> Scene fails { Oops } {
+    let m = Make {
+        scene: Scene.new(), ask_pose: ask.pose.clone(), ask_seed: ask.seed, sets: ask.sets.clone(),
+        env: [], base: 0, globals: 0, outs: [], defs: Map.new(), paint_ids: Map.new(), lists: [], extra: [], keys: [],
+        spot: Spot.home(), part: 0, layer: 0, paint: 0, solid_from: 0, calls: 0, steps: 0,
+    }
+    m.scene.paints.push(plain_paint(0))
+    m.scene.parts.push(PartInfo { name: "all", thing: 0, line: 0, layer: 0 })
+    let pose_id = m.id(c, if ask.pose.is_empty() { "still" } else { ask.pose })
+    m.bind(c, "pose", .Word(pose_id))
+    m.bind(c, "frame", .Num(ask.frame.to_f64()))
+    m.bind(c, "t", .Num(0.0))
+    let dir_id = m.id(c, DIRS[ask.dir.to_u64()])
+    m.bind(c, "dir", .Word(dir_id))
+    m.bind(c, "seed", .Num(ask.seed.to_f64()))
+    m.bind(c, "person", .Num(1.0))
+    for root in c.roots { m.run_lines(c, root, false, ask.frame)? }
+    for s in m.sets {
+        if !s.used {
+            fail Oops { file: "--set", line: 0, msg: "no param is called '${s.name}'${near_word(s.name, m.scene.params)}" }
+        }
+    }
+    let Make { scene, .. } = move m
+    let turn = scene.style.turn.to_f64() + ask.dir.to_f64() * 45.0
+    let facing = Spot.turned(0.0, 0.0, turn, v3(0.0, 0.0, 0.0))
+    // People lean back from the viewer, so that you see faces and not the tops of heads.
+    let away = scene.style.turn.to_f64()
+    let back = Spot.turned(0.0, 0.0, away, v3(0.0, 0.0, 0.0))
+        .after(Spot.turned(0.0, 0.0 - scene.lean.to_f64(), 0.0, v3(0.0, 0.0, 0.0)))
+        .after(Spot.turned(0.0, 0.0, 0.0 - away, v3(0.0, 0.0, 0.0)))
+    scene.stand(back.after(facing))
+    scene
+}
+
+/// Moves the whole scene.
+fn Scene.stand(mut s: Scene, by: Spot) {
+    for i in 0..s.prims.len() { s.prims[i].spot = by.after(s.prims[i].spot) }
+    for i in 0..s.solids.len() { s.solids[i].mid = by.put(s.solids[i].mid) }
+    for i in 0..s.tufts.len() { s.tufts[i].spot = by.after(s.tufts[i].spot) }
+    for i in 0..s.stamps.len() { s.stamps[i].at = by.put(s.stamps[i].at) }
+    for i in 0..s.marks.len() { s.marks[i].at = by.put(s.marks[i].at) }
+    for i in 0..s.fx.len() { s.fx[i].spot = by.after(s.fx[i].spot) }
+}
+
+fn plain_paint(ramp: u32) -> Paint {
+    Paint {
+        look: .Plain, ramp, also: ramp, base: 1.6, span: 2.8, rough: 0.35, low: 0.0, high: 9.0,
+        size: v3(0.2, 0.2, 0.2), seed: 0, wear: 0.0, moss: 0.0, glow: false, lit: true,
+    }
+}
+
+// --- Words and variables ---
+
+fn Make.word(m: Make, c: Code, id: u32) -> str {
+    let n = c.names.list.len()
+    let i = id.to_u64()
+    if i < n { c.names.list[i].clone() } else { m.extra[i - n].clone() }
+}
+
+fn Make.id(mut m: Make, c: Code, word: str) -> u32 {
+    if c.names.ids.lookup(word) is .Some(i) { return i }
+    let n = c.names.list.len()
+    for i in 0..m.extra.len() {
+        if m.extra[i] == word { return (n + i).to_u32() }
+    }
+    m.extra.push(word.clone())
+    (n + m.extra.len() - 1).to_u32()
+}
+
+fn Make.bind(mut m: Make, c: Code, name: str, val: Val) {
+    let sym = m.id(c, name)
+    m.env.push(Bind { sym, val })
+}
+
+fn Make.slot(m: Make, sym: u32) -> Option<u64> {
+    let i = m.env.len()
+    while i > m.base {
+        i -= 1
+        if m.env[i].sym == sym { return .Some(i) }
+    }
+    if m.base > 0 {
+        i = std.num.min(m.globals, m.base)
+        while i > 0 {
+            i -= 1
+            if m.env[i].sym == sym { return .Some(i) }
+        }
+    }
+    .None
+}
+
+fn oops(c: Code, at: u32, msg: str) -> Oops {
+    let n = c.nodes[at.to_u64()]
+    Oops { file: c.files[n.file.to_u64()].clone(), line: n.line, msg: msg.clone() }
+}
+
+/// Says what a word that should have been a value could have meant.
+fn Make.unknown(m: Make, c: Code, id: u32) -> str {
+    let word = m.word(c, id)
+    let known: Vec<str> = []
+    for b in m.env { known.push(m.word(c, b.sym)) }
+    "'$word' has no value here${near_word(word, known)}"
+}
+
+// --- Values ---
+
+fn Make.show(m: Make, c: Code, v: Val) -> str {
+    match v {
+        .Num(x) => fmt1(x),
+        .Vec(p) => if p.n == 2 { "${fmt1(p.x)},${fmt1(p.y)}" } else { "${fmt1(p.x)},${fmt1(p.y)},${fmt1(p.z)}" },
+        .Word(w) => m.word(c, w),
+        .Color(_) => "a color",
+        .List(_) => "a list",
+    }
+}
+
+fn Make.num(m: Make, c: Code, at: u32, v: Val) -> f64 fails { Oops } {
+    match v {
+        .Num(x) => x,
+        .Word(w) => fail oops(c, at, m.unknown(c, w)),
+        _ => fail oops(c, at, "this has to be one number, not ${m.show(c, v)}"),
+    }
+}
+
+fn Make.truth(m: Make, c: Code, at: u32, v: Val) -> bool fails { Oops } {
+    match v {
+        .Num(x) => x != 0.0,
+        .Word(w) => {
+            let word = m.word(c, w)
+            if word == "yes" || word == "on" { true }
+            else if word == "no" || word == "off" || word == "none" { false }
+            else { fail oops(c, at, m.unknown(c, w)) }
+        }
+        _ => fail oops(c, at, "this has to be yes or no"),
+    }
+}
+
+fn yes_no(b: bool) -> Val { .Num(if b { 1.0 } else { 0.0 }) }
+
+fn wide(x: f64, n: u32) -> V4 { V4 { x, y: x, z: x, w: x, n } }
+
+fn Make.pair(m: Make, c: Code, at: u32, a: Val, b: Val, f: (f64, f64) -> f64) -> Val fails { Oops } {
+    if a is .Num(x) && b is .Num(y) { return .Num(f(x, y)) }
+    let p = match a { .Vec(v) => v, _ => wide(m.num(c, at, a)?, 0) }
+    let q = match b { .Vec(v) => v, _ => wide(m.num(c, at, b)?, 0) }
+    if p.n != 0 && q.n != 0 && p.n != q.n { fail oops(c, at, "these two vectors don't have the same length") }
+    .Vec(V4 { x: f(p.x, q.x), y: f(p.y, q.y), z: f(p.z, q.z), w: f(p.w, q.w), n: std.num.max(p.n, q.n) })
+}
+
+fn Make.eval(mut m: Make, c: Code, at: u32) -> Val fails { Oops } {
+    m.steps += 1
+    if m.steps > MOST_STEPS { fail oops(c, at, "this file never comes to an end, or repeats something millions of times") }
+    let n = c.nodes[at.to_u64()]
+    let k: [u32] = n.kids
+    match n.is {
+        .Num => .Num(n.num),
+        .Color => .Color(n.num.to_u32()),
+        .Text => {
+            let text = m.fill(c, at, n.text)?
+            .Word(m.id(c, text))
+        }
+        .Name => match m.slot(n.sym) { .Some(i) => m.env[i].val, .None => .Word(n.sym) },
+        .Vec => {
+            let vals: Vec<Val> = []
+            let plain = true
+            for kid in k {
+                let v = m.eval(c, kid)?
+                if !(v is .Num(_)) { plain = false }
+                vals.push(v)
+            }
+            if plain {
+                let get = [0.0f64; 4]
+                for i in 0..vals.len() { if vals[i] is .Num(x) { get[i] = x } }
+                .Vec(V4 { x: get[0], y: get[1], z: get[2], w: get[3], n: vals.len().to_u32() })
+            } else {
+                m.lists.push(move vals)
+                .List((m.lists.len() - 1).to_u32())
+            }
+        }
+        .List => {
+            let vals: Vec<Val> = []
+            for kid in k { vals.push(m.eval(c, kid)?) }
+            m.lists.push(move vals)
+            .List((m.lists.len() - 1).to_u32())
+        }
+        .Pick => {
+            let q = m.eval(c, k[0])?
+            if m.truth(c, k[0], q)? { m.eval(c, k[1])? } else { m.eval(c, k[2])? }
+        }
+        .Neg => {
+            let v = m.eval(c, k[0])?
+            m.pair(c, at, .Num(0.0), v) { a, b => a - b }?
+        }
+        .Not => {
+            let v = m.eval(c, k[0])?
+            yes_no(!m.truth(c, k[0], v)?)
+        }
+        .And => {
+            let v = m.eval(c, k[0])?
+            if !m.truth(c, k[0], v)? { return .Num(0.0) }
+            let w = m.eval(c, k[1])?
+            yes_no(m.truth(c, k[1], w)?)
+        }
+        .Or => {
+            let v = m.eval(c, k[0])?
+            if m.truth(c, k[0], v)? { return .Num(1.0) }
+            let w = m.eval(c, k[1])?
+            yes_no(m.truth(c, k[1], w)?)
+        }
+        .Field => {
+            let v = m.eval(c, k[0])?
+            let .Vec(p) = v else { fail oops(c, at, "only a vector has '.${n.text}', and this is ${m.show(c, v)}") }
+            match n.text {
+                "x" => .Num(p.x),
+                "y" => .Num(p.y),
+                "z" => .Num(p.z),
+                "w" => .Num(p.w),
+                _ => fail oops(c, at, "a vector has x, y, z and w, but no '${n.text}'"),
+            }
+        }
+        .Index => {
+            let v = m.eval(c, k[0])?
+            let i = m.eval(c, k[1])?
+            let x = m.num(c, k[1], i)?
+            m.item(c, at, v, x)?
+        }
+        .Call => m.call_fun(c, at)?,
+        .Same | .Differ => {
+            let a = m.eval(c, k[0])?
+            let b = m.eval(c, k[1])?
+            yes_no((a == b) == (n.is == .Same))
+        }
+        _ => {
+            let a = m.eval(c, k[0])?
+            let b = m.eval(c, k[1])?
+            match n.is {
+                .Add => m.pair(c, at, a, b) { x, y => x + y }?,
+                .Sub => m.pair(c, at, a, b) { x, y => x - y }?,
+                .Mul => m.pair(c, at, a, b) { x, y => x * y }?,
+                .Div => m.pair(c, at, a, b) { x, y => if y == 0.0 { 0.0 } else { x / y } }?,
+                .Mod => m.pair(c, at, a, b) { x, y => if y == 0.0 { 0.0 } else { x - y * (x / y).floor() } }?,
+                .Lt => yes_no(m.num(c, k[0], a)? < m.num(c, k[1], b)?),
+                .Gt => yes_no(m.num(c, k[0], a)? > m.num(c, k[1], b)?),
+                .Le => yes_no(m.num(c, k[0], a)? <= m.num(c, k[1], b)?),
+                .Ge => yes_no(m.num(c, k[0], a)? >= m.num(c, k[1], b)?),
+                _ => fail oops(c, at, "I can't work this out"),
+            }
+        }
+    }
+}
+
+/// Puts values into a text: "post_$i".
+fn Make.fill(mut m: Make, c: Code, at: u32, text: str) -> str fails { Oops } {
+    if !text.contains("$") { return text.clone() }
+    let b: [u8] = text
+    let out = ""
+    let i: u64 = 0
+    while i < b.len() {
+        let from = i
+        if b[i] == '$' {
+            i += 1
+            while i < b.len() && (is_letter(b[i]) || is_digit(b[i])) { i += 1 }
+            let name = text[from + 1..i].clone()
+            let sym = m.id(c, name)
+            let .Some(s) = m.slot(sym) else { fail oops(c, at, m.unknown(c, sym)) }
+            out.push(m.show(c, m.env[s].val))
+        } else {
+            while i < b.len() && b[i] != '$' { i += 1 }
+            out.push(text[from..i])
+        }
+    }
+    out
+}
+
+fn Make.item(m: Make, c: Code, at: u32, v: Val, i: f64) -> Val fails { Oops } {
+    match v {
+        .List(l) => {
+            let n = m.lists[l.to_u64()].len()
+            if n == 0 { fail oops(c, at, "this list is empty") }
+            let j = (i - n.to_f64() * (i / n.to_f64()).floor()).floor().to_u64()
+            m.lists[l.to_u64()][std.num.min(j, n - 1)]
+        }
+        .Vec(p) => .Num(if i < 1.0 { p.x } else if i < 2.0 { p.y } else if i < 3.0 { p.z } else { p.w }),
+        _ => fail oops(c, at, "only a list has items, and this is ${m.show(c, v)}"),
+    }
+}
+
+fn V4.v3(p: V4) -> V3 { v3(p.x.to_f32(), p.y.to_f32(), p.z.to_f32()) }
+fn from_v3(p: V3) -> Val { .Vec(V4 { x: p.x.to_f64(), y: p.y.to_f64(), z: p.z.to_f64(), w: 0.0, n: 3 }) }
+
+fn Make.point(m: Make, c: Code, at: u32, v: Val) -> V3 fails { Oops } {
+    match v {
+        .Vec(p) => p.v3(),
+        .Word(w) => fail oops(c, at, m.unknown(c, w)),
+        _ => fail oops(c, at, "this has to be a point like 0,0,1 and not ${m.show(c, v)}"),
+    }
+}
+
+/// Where the knee or elbow goes between two ends, bending toward `way`.
+fn knee(a: V3, b: V3, upper: f32, lower: f32, way: V3) -> V3 {
+    let d = b.sub(a)
+    let far = clampf(d.len(), (upper - lower).abs() + 0.0001, (upper + lower) * 0.999)
+    let along = d.unit()
+    let x = (upper * upper - lower * lower + far * far) / (2.0 * far)
+    let y = (upper * upper - x * x).max(0.0).sqrt()
+    let side = way.sub(along.mul(way.dot(along)))
+    a.add(along.mul(x)).add(side.unit().mul(y))
+}
+
+fn Make.call_fun(mut m: Make, c: Code, at: u32) -> Val fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    let v: Vec<Val> = []
+    for kid in n.kids { v.push(m.eval(c, kid)?) }
+    if m.defs.lookup(n.sym) is .Some(d) {
+        let def = c.nodes[d.to_u64()]
+        if def.is != .Fun { fail oops(c, at, "'${n.text}' draws something and gives no value. Write it as a command: ${n.text} a=1") }
+        if m.calls > 60 { fail oops(c, at, "'${n.text}' calls itself too often") }
+        let frame: Vec<Bind> = []
+        for i in 1..def.kids.len() {
+            let p = c.nodes[def.kids[i].to_u64()]
+            let val = if i - 1 < v.len() { v[i - 1] }
+                else if p.kids.len() > 0 { m.eval(c, p.kids[0])? }
+                else { fail oops(c, at, "'${n.text}' also needs '${p.text}'") }
+            frame.push(Bind { sym: p.sym, val })
+        }
+        let base = m.base
+        let top = m.env.len()
+        if base == 0 { m.globals = top }
+        m.base = top
+        for b in frame { m.env.push(b) }
+        m.calls += 1
+        let out = m.eval(c, def.kids[0])?
+        m.calls -= 1
+        m.env.truncate(top)
+        m.base = base
+        return out
+    }
+    let count = v.len()
+    let name: view str = n.text
+    if name == "vec" {
+        if count != 3 { fail oops(c, at, "vec needs 3 numbers") }
+        return .Vec(V4 { x: m.num(c, at, v[0])?, y: m.num(c, at, v[1])?, z: m.num(c, at, v[2])?, w: 0.0, n: 3 })
+    }
+    if name == "rand" {
+        // rand(a, b, c) always gives the same number from 0 to 1 for the same input.
+        let h: u32 = stir(2166136261, m.ask_seed)
+        for x in v { h = stir(h, low32((m.num(c, at, x)? * 1000.0).round().to_i64())) }
+        return .Num(unit_of(h).to_f64())
+    }
+    if name == "noise" {
+        let p = if count == 1 { m.pair(c, at, v[0], .Vec(wide(1.0, 3))) { a, b => a * b }? } else if count == 3 { Val.Vec(V4 { x: m.num(c, at, v[0])?, y: m.num(c, at, v[1])?, z: m.num(c, at, v[2])?, w: 0.0, n: 3 }) } else { fail oops(c, at, "noise needs a point") }
+        return .Num(noise(m.point(c, at, p)?, 1.0, 7).to_f64())
+    }
+    if name == "len" && count == 1 {
+        return match v[0] {
+            .List(l) => .Num(m.lists[l.to_u64()].len().to_f64()),
+            .Vec(p) => .Num((p.x * p.x + p.y * p.y + p.z * p.z).sqrt()),
+            _ => fail oops(c, at, "len works on a list or a vector"),
+        }
+    }
+    if name == "unit" && count == 1 { return from_v3(m.point(c, at, v[0])?.unit()) }
+    if name == "cross" && count == 2 { return from_v3(m.point(c, at, v[0])?.cross(m.point(c, at, v[1])?).unit()) }
+    if name == "turnx" || name == "turny" || name == "turnz" {
+        if count != 2 { fail oops(c, at, "$name needs a point and an angle in degrees") }
+        let a = m.num(c, at, v[1])?
+        let s = Spot.turned(if name == "turnx" { a } else { 0.0 }, if name == "turny" { a } else { 0.0 }, if name == "turnz" { a } else { 0.0 }, v3(0.0, 0.0, 0.0))
+        return from_v3(s.turn(m.point(c, at, v[0])?))
+    }
+    if name == "knee" {
+        if count != 4 && count != 5 { fail oops(c, at, "write knee(start, end, upper, lower, way): the joint between start and end that bends toward way") }
+        let up = m.num(c, at, v[2])?.to_f32()
+        let low = if count == 5 { m.num(c, at, v[3])?.to_f32() } else { up }
+        return from_v3(knee(m.point(c, at, v[0])?, m.point(c, at, v[1])?, up, low, m.point(c, at, v[v.len() - 1])?))
+    }
+    if name == "reach" {
+        if count != 3 { fail oops(c, at, "write reach(start, end, most): end, but never further from start than most") }
+        let a = m.point(c, at, v[0])?
+        let d = m.point(c, at, v[1])?.sub(a)
+        let most = m.num(c, at, v[2])?.to_f32()
+        return from_v3(if d.len() > most { a.add(d.unit().mul(most)) } else { a.add(d) })
+    }
+    if name == "keys" || name == "track" {
+        // keys(t, [a, b, c]) moves smoothly through the list and back to the start. track stops at the end.
+        if count != 2 || !(v[1] is .List(_)) { fail oops(c, at, "write $name(t, [a, b, c])") }
+        let t = m.num(c, at, v[0])?
+        let .List(l) = v[1] else { return .Num(0.0) }
+        let many = m.lists[l.to_u64()].len()
+        let loops = name == "keys"
+        let span = if loops { many } else { std.num.max(many, 2) - 1 }
+        let place = if loops { (t - t.floor()) * span.to_f64() } else { t.max(0.0).min(1.0) * span.to_f64() }
+        let i = place.floor()
+        let f = place - i
+        let a = m.lists[l.to_u64()][std.num.min(i.to_u64(), many - 1) % many]
+        let b = m.lists[l.to_u64()][if loops { (i.to_u64() + 1) % many } else { std.num.min(i.to_u64() + 1, many - 1) }]
+        let e = f * f * (3.0 - 2.0 * f)
+        let d = m.pair(c, at, b, a) { x, y => x - y }?
+        let scaled = m.pair(c, at, d, .Num(e)) { x, y => x * y }?
+        return m.pair(c, at, a, scaled) { x, y => x + y }?
+    }
+    if name == "mix" && count == 3 {
+        let d = m.pair(c, at, v[1], v[0]) { x, y => x - y }?
+        let s = m.pair(c, at, d, v[2]) { x, y => x * y }?
+        return m.pair(c, at, v[0], s) { x, y => x + y }?
+    }
+    if (name == "min" || name == "max") && count == 2 {
+        return if name == "min" { m.pair(c, at, v[0], v[1]) { x, y => x.min(y) }? } else { m.pair(c, at, v[0], v[1]) { x, y => x.max(y) }? }
+    }
+    if name == "clamp" && count == 3 {
+        return .Num(m.num(c, at, v[0])?.max(m.num(c, at, v[1])?).min(m.num(c, at, v[2])?))
+    }
+    if name == "atan2" && count == 2 { return .Num(std.f64.atan2(m.num(c, at, v[0])?, m.num(c, at, v[1])?) / DEG) }
+    let known = ["sin", "cos", "wave", "abs", "floor", "ceil", "round", "sqrt", "smooth", "sign"]
+    for k in known {
+        if k == name {
+            if count != 1 { fail oops(c, at, "$name takes one number") }
+            let x = m.num(c, at, v[0])?
+            return .Num(match name {
+                "sin" => sind(x),
+                "cos" => cosd(x),
+                "wave" => sind(x * 360.0),
+                "abs" => x.abs(),
+                "floor" => x.floor(),
+                "ceil" => x.ceil(),
+                "round" => x.round(),
+                "sqrt" => x.max(0.0).sqrt(),
+                "sign" => if x > 0.0 { 1.0 } else if x < 0.0 { -1.0 } else { 0.0 },
+                _ => { let e = x.max(0.0).min(1.0); e * e * (3.0 - 2.0 * e) }
+            })
+        }
+    }
+    let all: Vec<str> = ["sin", "cos", "wave", "abs", "floor", "ceil", "round", "sqrt", "smooth", "sign", "vec", "rand", "noise", "len", "unit", "cross", "turnx", "turny", "turnz", "knee", "reach", "keys", "track", "mix", "min", "max", "clamp", "atan2"]
+    fail oops(c, at, "there is no function '$name' that takes ${v.len()} values${near_word(name, all)}")
+}
+
+// --- Statements ---
+
+/// Runs a block. Names that begin in it end with it, unless `keep`.
+fn Make.run_lines(mut m: Make, c: Code, at: u32, scoped: bool, frame: u32) fails { Oops } {
+    let top = m.env.len()
+    for kid in c.nodes[at.to_u64()].kids { m.run(c, kid, frame)? }
+    if scoped { m.env.truncate(top) }
+}
+
+fn Make.run(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
+    m.steps += 1
+    if m.steps > MOST_STEPS { fail oops(c, at, "this file never comes to an end, or repeats something millions of times") }
+    let n = c.nodes[at.to_u64()]
+    match n.is {
+        .Let => {
+            let val = m.eval(c, n.kids[0])?
+            m.env.push(Bind { sym: n.sym, val })
+        }
+        .Out => {
+            let val = m.eval(c, n.kids[0])?
+            m.env.push(Bind { sym: n.sym, val })
+            m.outs.push(Bind { sym: n.sym, val })
+        }
+        .Set => {
+            let val = m.eval(c, n.kids[0])?
+            let .Some(i) = m.slot(n.sym) else { fail oops(c, at, "${m.unknown(c, n.sym)}. A new name begins with: let ${n.text} = ...") }
+            m.env[i].val = val
+        }
+        .Def | .Fun => m.defs.insert(n.sym, at),
+        .If => {
+            let q = m.eval(c, n.kids[0])?
+            if m.truth(c, n.kids[0], q)? { m.run_lines(c, n.kids[1], true, frame)? }
+            else if n.kids.len() > 2 {
+                if c.nodes[n.kids[2].to_u64()].is == .If { m.run(c, n.kids[2], frame)? } else { m.run_lines(c, n.kids[2], true, frame)? }
+            }
+        }
+        .For => {
+            let what = c.nodes[n.kids[0].to_u64()]
+            let vals: Vec<Val> = []
+            if what.is == .Range {
+                let a = m.eval(c, what.kids[0])?
+                let b = m.eval(c, what.kids[1])?
+                let x = m.num(c, what.kids[0], a)?
+                let end = m.num(c, what.kids[1], b)?
+                if end - x > 100000.0 { fail oops(c, at, "this repeats more than 100000 times") }
+                while x < end { vals.push(.Num(x)); x += 1.0 }
+            } else {
+                let v = m.eval(c, n.kids[0])?
+                match v {
+                    .List(l) => vals = m.lists[l.to_u64()].clone(),
+                    .Vec(p) => {
+                        let all = [p.x, p.y, p.z, p.w]
+                        for i in 0..p.n.to_u64() { vals.push(.Num(all[i])) }
+                    }
+                    _ => vals.push(v),
+                }
+            }
+            for v in vals {
+                let top = m.env.len()
+                m.env.push(Bind { sym: n.sym, val: v })
+                m.run_lines(c, n.kids[1], true, frame)?
+                m.env.truncate(top)
+            }
+        }
+        .Block => m.run_lines(c, at, true, frame)?,
+        .Cmd => m.command(c, at, frame)?,
+        _ => fail oops(c, at, "a row of pixels belongs inside a stamp"),
+    }
+}
+
+fn Make.args(mut m: Make, c: Code, at: u32) -> Args fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    let a = Args { of: n.text.clone(), file: n.file, line: n.line, pos: [], named: [] }
+    for i in 1..n.kids.len() {
+        let k = c.nodes[n.kids[i].to_u64()]
+        if k.is == .Arg {
+            let val = m.eval(c, k.kids[0])?
+            a.named.push(Named { name: k.text.clone(), val, line: k.line, used: false })
+        } else {
+            a.pos.push(m.eval(c, n.kids[i])?)
+        }
+    }
+    a
+}
+
+/// The word that stands first after the command, taken as it is written.
+fn Make.title(mut m: Make, c: Code, at: u32) -> Option<str> fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    if n.kids.len() < 2 { return .None }
+    let k = c.nodes[n.kids[1].to_u64()]
+    match k.is {
+        .Name => .Some(k.text.clone()),
+        .Text => .Some(m.fill(c, at, k.text)?),
+        .Arg => .None,
+        _ => {
+            let v = m.eval(c, n.kids[1])?
+            .Some(m.show(c, v))
+        }
+    }
+}
+
+fn Args.take(mut a: Args, name: str) -> Option<Val> {
+    for i in 0..a.named.len() {
+        if a.named[i].name == name {
+            a.named[i].used = true
+            return .Some(a.named[i].val)
+        }
+    }
+    .None
+}
+
+fn Args.done(a: Args, c: Code, known: str) fails { Oops } {
+    for n in a.named {
+        if !n.used {
+            fail Oops { file: c.files[a.file.to_u64()].clone(), line: n.line, msg: "'${a.of}' has no '${n.name}'${near_word(n.name, known.split(" "))}. It knows: $known" }
+        }
+    }
+}
+
+fn Make.num_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: f64) -> f64 fails { Oops } {
+    match a.take(name) { .Some(v) => m.num(c, at, v) catch { e => fail Oops { file: e.file, line: e.line, msg: "$name: ${e.msg}" } }, .None => other }
+}
+
+fn Make.vec_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: V3) -> V3 fails { Oops } {
+    match a.take(name) {
+        .Some(.Num(x)) => v3(x.to_f32(), x.to_f32(), x.to_f32()),
+        .Some(v) => m.point(c, at, v) catch { e => fail Oops { file: e.file, line: e.line, msg: "$name: ${e.msg}" } },
+        .None => other,
+    }
+}
+
+fn Make.word_arg(m: Make, c: Code, mut a: Args, name: str) -> Option<str> {
+    match a.take(name) { .Some(v) => .Some(m.show(c, v)), .None => .None }
+}
+
+fn Make.flag_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: bool) -> bool fails { Oops } {
+    match a.take(name) { .Some(v) => m.truth(c, at, v)?, .None => other }
+}
+
+fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    let body = n.kids[0]
+    let has_body = n.num != 0.0
+    match n.text {
+        "part" | "layer" => {
+            if !has_body { fail oops(c, at, "write it like: ${n.text} name { shapes }") }
+            let .Some(name) = m.title(c, at)? else { fail oops(c, at, "this ${n.text} needs a name") }
+            let part = m.part
+            let layer = m.layer
+            let from = m.solid_from
+            m.solid_from = m.scene.solids.len()
+            if n.text == "layer" {
+                m.layer = m.layer_id(name)
+            }
+            m.part = m.part_id(name, n.line, n.text == "part")
+            m.run_lines(c, body, true, frame)?
+            m.part = part
+            m.layer = layer
+            m.solid_from = from
+        }
+        "place" | "mirror" => {
+            if !has_body { fail oops(c, at, "write it like: ${n.text} ... { shapes }") }
+            let a = m.args(c, at)?
+            let before = m.spot
+            if n.text == "place" {
+                let move_ = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+                let turn = m.turn_arg(c, at, mut a)?
+                let pivot = m.vec_arg(c, at, mut a, "about", v3(0.0, 0.0, 0.0))?
+                let scale = m.num_arg(c, at, mut a, "scale", 1.0)?
+                if scale <= 0.0 { fail oops(c, at, "scale has to be more than 0") }
+                a.done(c, "at turn about scale")?
+                let s = Spot.turned(turn.x.to_f64(), turn.y.to_f64(), turn.z.to_f64(), pivot)
+                m.spot = before.after(Spot { t: s.t.add(move_), s: scale.to_f32(), ..s })
+                m.run_lines(c, body, true, frame)?
+            } else {
+                // Everything twice: once as it is, once on the other side. `side` is 1, then -1.
+                a.done(c, "nothing")?
+                for side in [1.0f64, -1.0] {
+                    let top = m.env.len()
+                    m.bind(c, "side", .Num(side))
+                    let h = Spot.home()
+                    m.spot = before.after(Spot { ry: v3(0.0, side.to_f32(), 0.0), ..h })
+                    m.run_lines(c, body, true, frame)?
+                    m.env.truncate(top)
+                }
+            }
+            m.spot = before
+        }
+        "cut" | "keep" => {
+            if n.kids.len() < 2 || c.nodes[n.kids[1].to_u64()].is != .Name { fail oops(c, at, "write it like: ${n.text} box at=0,0,1 size=1,1,1") }
+            let a = m.args(c, at)?
+            let shape = c.nodes[n.kids[1].to_u64()].text.clone()
+            let join: Join = if n.text == "cut" { .Cut } else { .Keep }
+            m.shape(c, at, shape, mut a, join)?
+        }
+        "paint" => m.paint_command(c, at)?,
+        "param" => {
+            let k = if n.kids.len() == 2 { n.kids[1] } else { 0 }
+            if k == 0 || c.nodes[k.to_u64()].is != .Arg { fail oops(c, at, "write it like: param height = 1.8") }
+            let p = c.nodes[k.to_u64()]
+            let val = m.eval(c, p.kids[0])?
+            m.scene.params.push(p.text.clone())
+            for i in 0..m.sets.len() {
+                if m.sets[i].name == p.text {
+                    m.sets[i].used = true
+                    let given = m.sets[i].value.clone()
+                    val = match try std.num.parse_f64(given) { .Ok(x) => .Num(x), .Err(_) => .Word(m.id(c, given)) }
+                }
+            }
+            m.env.push(Bind { sym: p.sym, val })
+        }
+        "pose" => {
+            let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: pose walk frames=6 fps=10") }
+            let a = m.args(c, at)?
+            let frames = m.num_arg(c, at, mut a, "frames", 1.0)?
+            let fps = m.num_arg(c, at, mut a, "fps", m.scene.style.fps.to_f64())?
+            let loops = m.flag_arg(c, at, mut a, "loop", true)?
+            a.done(c, "frames fps loop")?
+            if frames < 1.0 || frames > 64.0 { fail oops(c, at, "a pose has 1 to 64 frames") }
+            // Nobody asked for a pose: the first one counts.
+            if m.ask_pose.is_empty() {
+                m.ask_pose = name.clone()
+                let w = m.id(c, name)
+                m.bind(c, "pose", .Word(w))
+            }
+            if m.ask_pose == name {
+                let t = frame.to_f64() / (if loops { frames } else { (frames - 1.0).max(1.0) })
+                m.bind(c, "t", .Num(t))
+            }
+            m.scene.poses.push(Pose { name: move name, frames: frames.to_u32(), fps: fps.to_f32(), loops })
+        }
+        "require" => {
+            if n.kids.len() < 3 { fail oops(c, at, "write it like: require height > 1 \"The door is too low\"") }
+            let q = m.eval(c, n.kids[1])?
+            if !m.truth(c, n.kids[1], q)? {
+                let why = m.eval(c, n.kids[2])?
+                fail oops(c, at, m.show(c, why))
+            }
+        }
+        "mark" => {
+            let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: mark hand at=0,0,1") }
+            let a = m.args(c, at)?
+            let p = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+            let foot = m.flag_arg(c, at, mut a, "foot", false)?
+            a.done(c, "at foot")?
+            m.scene.marks.push(Mark { name: move name, at: m.spot.put(p), foot })
+        }
+        "leaves" => m.leaves(c, at)?,
+        "fx" => m.fx_command(c, at)?,
+        "key" => m.key_command(c, at)?,
+        "stamp" => m.stamp(c, at, frame)?,
+        "box" | "ball" | "sphere" | "ellipsoid" | "rod" | "capsule" | "can" | "cylinder" | "cone" | "ring" | "torus" | "prism" | "roof" | "beam" | "tube" => {
+            let a = m.args(c, at)?
+            m.shape(c, at, n.text, mut a, .Add)?
+        }
+        _ => {
+            if m.defs.lookup(n.sym) is .Some(d) { return m.call_def(c, at, d, frame)? }
+            if m.style_command(c, at)? { return }
+            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
+            for i in 0..c.names.list.len() {
+                if m.defs.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
+            }
+            fail oops(c, at, "there is no command '${n.text}'${near_word(n.text, known)}")
+        }
+    }
+}
+
+fn Make.call_def(mut m: Make, c: Code, at: u32, d: u32, frame: u32) fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    let def = c.nodes[d.to_u64()]
+    if def.is == .Fun { fail oops(c, at, "'${n.text}' gives a value. Use it in an expression: ${n.text}(...)") }
+    if m.calls > 60 { fail oops(c, at, "'${n.text}' calls itself too often") }
+    let a = m.args(c, at)?
+    let fresh: Vec<Bind> = []
+    let known = ""
+    for i in 1..def.kids.len() {
+        let p = c.nodes[def.kids[i].to_u64()]
+        if i > 1 { known.push(" ") }
+        known.push(p.text)
+        let val = if i - 1 < a.pos.len() { a.pos[i - 1] }
+            else if a.take(p.text) is .Some(v) { v }
+            else if p.kids.len() > 0 { m.eval(c, p.kids[0])? }
+            else { fail oops(c, at, "'${n.text}' also needs ${p.text}=") }
+        fresh.push(Bind { sym: p.sym, val })
+    }
+    a.done(c, known)?
+    if a.pos.len() + 1 > def.kids.len() { fail oops(c, at, "'${n.text}' takes at most ${def.kids.len() - 1} values: $known") }
+    let base = m.base
+    let top = m.env.len()
+    let outs = m.outs.len()
+    if base == 0 { m.globals = top }
+    m.base = top
+    for b in fresh { m.env.push(b) }
+    m.calls += 1
+    m.run_lines(c, def.kids[0], false, frame)?
+    m.calls -= 1
+    m.env.truncate(top)
+    m.base = base
+    // What the def gives out lives on where it was called.
+    for i in outs..m.outs.len() { m.env.push(m.outs[i]) }
+    m.outs.truncate(outs)
+}
+
+fn Make.layer_id(mut m: Make, name: str) -> u32 {
+    for i in 0..m.scene.layers.len() {
+        if m.scene.layers[i] == name { return i.to_u32() }
+    }
+    m.scene.layers.push(name.clone())
+    (m.scene.layers.len() - 1).to_u32()
+}
+
+fn Make.part_id(mut m: Make, name: str, line: u32, inner: bool) -> u32 {
+    let nested = inner && m.part != 0 && m.scene.parts[m.part.to_u64()].layer == m.layer
+    let full = if nested { "${m.scene.parts[m.part.to_u64()].name}.$name" } else { name.clone() }
+    for i in 0..m.scene.parts.len() {
+        if m.scene.parts[i].name == full && m.scene.parts[i].layer == m.layer { return i.to_u32() }
+    }
+    let id = m.scene.parts.len().to_u32()
+    let thing = if nested { m.scene.parts[m.part.to_u64()].thing } else { id }
+    m.scene.parts.push(PartInfo { name: move full, thing, line, layer: m.layer })
+    id
+}
+
+/// turn=30 turns around the upright axis, turn=10,0,30 around x, y and z.
+fn Make.turn_arg(m: Make, c: Code, at: u32, mut a: Args) -> V3 fails { Oops } {
+    match a.take("turn") {
+        .Some(.Num(z)) => v3(0.0, 0.0, z.to_f32()),
+        .Some(v) => m.point(c, at, v)?,
+        .None => v3(0.0, 0.0, 0.0),
+    }
+}
+
+fn Make.ramp_of(mut m: Make, c: Code, at: u32, v: Val) -> u32 fails { Oops } {
+    if v is .Color(hex) {
+        let name = "#$hex"
+        if m.scene.style.ramp_named(name) is .Some(r) { return r }
+        m.scene.style.ramps.push(Ramp { name: move name, colors: shades_of(hex) })
+        return (m.scene.style.ramps.len() - 1).to_u32()
+    }
+    let name = m.show(c, v)
+    if m.scene.style.ramp_named(name) is .Some(r) { return r }
+    let known: Vec<str> = [r.name.clone() for r in m.scene.style.ramps]
+    if known.len() == 0 { fail oops(c, at, "there are no colors yet. Begin the file with: style forest") }
+    fail oops(c, at, "there is no color ramp '$name'${near_word(name, known)}. The style has: ${std.text.join(known, " ")}")
+}
+
+/// Six steps from dark to light around one color. Shadows lean to blue, lights to yellow.
+pub fn shades_of(hex: u32) -> Vec<u32> {
+    let r = (hex >> 16 & 255).to_f32()
+    let g = (hex >> 8 & 255).to_f32()
+    let b = (hex & 255).to_f32()
+    let out: Vec<u32> = []
+    for k in [0.22f32, 0.45, 0.72, 1.0] {
+        let cool = (1.0 - k) * 14.0
+        out.push(pack(r * k, g * k, b * k + cool))
+    }
+    out.push(pack(mixf(r, 255.0, 0.32), mixf(g, 245.0, 0.32), mixf(b, 200.0, 0.32)))
+    out.push(pack(mixf(r, 255.0, 0.66), mixf(g, 250.0, 0.66), mixf(b, 225.0, 0.66)))
+    out
+}
+
+@inline
+pub fn pack(r: f32, g: f32, b: f32) -> u32 {
+    (clampf(r, 0.0, 255.0).round().to_u32() << 16) | (clampf(g, 0.0, 255.0).round().to_u32() << 8) | clampf(b, 0.0, 255.0).round().to_u32()
+}
+
+fn Make.paint_of(mut m: Make, c: Code, at: u32, v: Val) -> u32 fails { Oops } {
+    if v is .Word(w) {
+        if m.paint_ids.lookup(w) is .Some(p) { return p }
+        let word = m.word(c, w)
+        if m.scene.style.ramp_named(word) is .None {
+            let known: Vec<str> = [r.name.clone() for r in m.scene.style.ramps]
+            for i in 0..c.names.list.len() {
+                if m.paint_ids.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
+            }
+            fail oops(c, at, "there is no paint or color ramp '$word'${near_word(word, known)}")
+        }
+    }
+    let ramp = m.ramp_of(c, at, v)?
+    m.scene.paints.push(m.house_paint(ramp))
+    let id = (m.scene.paints.len() - 1).to_u32()
+    if v is .Word(w) { m.paint_ids.insert(w, id) }
+    id
+}
+
+/// A plain paint that fits the way the asset is finished.
+fn Make.house_paint(m: Make, ramp: u32) -> Paint {
+    let p = plain_paint(ramp)
+    if m.scene.style.finish == .Inked { Paint { base: 3.0, low: 1.0, rough: 0.0, ..p } } else { p }
+}
+
+fn look_named(name: str) -> Option<Look> {
+    match name {
+        "plain" => .Some(Look.Plain), "cloth" => .Some(Look.Cloth), "stone" => .Some(Look.Stone), "brick" => .Some(Look.Brick),
+        "wood" => .Some(Look.Wood), "planks" => .Some(Look.Planks), "shingles" => .Some(Look.Shingles), "thatch" => .Some(Look.Thatch),
+        "metal" => .Some(Look.Metal), "hair" => .Some(Look.Hair), "skin" => .Some(Look.Skin), "plaster" => .Some(Look.Plaster),
+        "moss" => .Some(Look.Moss), "glass" => .Some(Look.Glass), "mail" => .Some(Look.Mail), "dirt" => .Some(Look.Dirt),
+        "glow" => .Some(Look.Glow), "crystal" => .Some(Look.Crystal), "burning" => .Some(Look.Burning),
+        _ => .None,
+    }
+}
+
+const LOOKS: str = "plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail dirt glow crystal burning"
+
+/// paint oak = planks color=wood base=1.4 size=.2
+fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    if n.kids.len() < 2 || c.nodes[n.kids[1].to_u64()].is != .Arg { fail oops(c, at, "write it like: paint oak = wood color=brown") }
+    let first = c.nodes[n.kids[1].to_u64()]
+    let kind = c.nodes[first.kids[0].to_u64()].text.clone()
+    let .Some(look) = look_named(kind) else { fail oops(c, at, "there is no material '$kind'${near_word(kind, LOOKS.split(" "))}. Choose from: $LOOKS") }
+    let a = m.args(c, at)?
+    let _ = a.take(first.text)
+    let ramp = if a.take("color") is .Some(v) { m.ramp_of(c, at, v)? } else {
+        let sym = m.id(c, kind)
+        match m.ramp_of(c, at, .Word(sym)) catch { _ => NONE } {
+            r => if r == NONE { fail oops(c, at, "which color? Write: paint ${first.text} = $kind color=...") } else { r }
+        }
+    }
+    let also = if a.take("also") is .Some(v) { m.ramp_of(c, at, v)? } else { ramp }
+    let inked = m.scene.style.finish == .Inked
+    let p = m.house_paint(ramp)
+    let glows = look == .Glow || look == .Crystal || look == .Burning
+    let base = m.num_arg(c, at, mut a, "base", if inked { 3.0 } else if look == .Glow { 3.5 } else { 1.5 })?
+    let span = m.num_arg(c, at, mut a, "span", 2.8)?
+    let rough = m.num_arg(c, at, mut a, "rough", if inked { 0.0 } else { 0.5 })?
+    let low = m.num_arg(c, at, mut a, "low", if inked { 1.0 } else { 0.4 })?
+    let high = m.num_arg(c, at, mut a, "high", 9.0)?
+    let size = m.vec_arg(c, at, mut a, "size", usual_size(look, m.scene.style.person))?
+    let seed = m.num_arg(c, at, mut a, "seed", 0.0)?
+    let wear = m.num_arg(c, at, mut a, "wear", 0.0)?
+    let moss = m.num_arg(c, at, mut a, "moss", 0.0)?
+    let glow = m.flag_arg(c, at, mut a, "glow", glows)?
+    let lit = m.flag_arg(c, at, mut a, "lit", true)?
+    a.done(c, "color also base span rough low high size seed wear moss glow lit")?
+    m.scene.paints.push(Paint {
+        look, also, base: base.to_f32(), span: span.to_f32(), rough: rough.to_f32(), low: low.to_f32(), high: high.to_f32(),
+        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, ..p
+    })
+    m.paint_ids.insert(first.sym, (m.scene.paints.len() - 1).to_u32())
+}
+
+/// How big one stone, plank or shingle is when nobody says: along, up and deep.
+fn usual_size(look: Look, person: f32) -> V3 {
+    let s = match look {
+        .Stone => v3(0.32, 0.20, 0.32),
+        .Brick => v3(0.16, 0.07, 0.16),
+        .Planks => v3(0.13, 1.1, 0.13),
+        .Shingles => v3(0.13, 0.17, 0.13),
+        .Thatch => v3(0.05, 0.30, 0.05),
+        _ => v3(0.2, 0.2, 0.2),
+    }
+    s.mul(person)
+}
+
+fn Make.style_command(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    match n.text {
+        "style" | "use" => {}       // the loader has already put those files in front of this one
+        "name" => { if m.title(c, at)? is .Some(t) { m.scene.style.name = move t } }
+        "scale" => m.scene.style.scale = m.one(c, at)?,
+        "person" => {
+            let p = m.one(c, at)?
+            m.scene.style.person = p
+            m.bind(c, "person", .Num(p.to_f64()))
+        }
+        "max_height" => m.scene.style.max_height = m.one(c, at)?,
+        "fps" => m.scene.style.fps = m.one(c, at)?,
+        "dither" => m.scene.style.dither = m.one(c, at)?,
+        "views" => {
+            let v = m.one(c, at)?
+            if v != 1.0 && v != 2.0 && v != 4.0 && v != 8.0 { fail oops(c, at, "views can be 1, 2, 4 or 8") }
+            m.scene.views = v.to_u32()
+        }
+        "lean" => m.scene.lean = m.one(c, at)?,
+        "shadow" => m.scene.shadow = m.truth_of(c, at)?,
+        "floats" => m.scene.floats = if n.kids.len() < 2 { true } else { m.truth_of(c, at)? },
+        "camera" => {
+            let a = m.args(c, at)?
+            m.scene.style.tilt = m.num_arg(c, at, mut a, "tilt", 30.0)?.to_f32()
+            m.scene.style.turn = m.num_arg(c, at, mut a, "turn", 45.0)?.to_f32()
+            a.done(c, "tilt turn")?
+        }
+        "sun" => {
+            let v = m.eval(c, n.kids[if n.kids.len() > 1 { 1u64 } else { 0 }])?
+            m.scene.style.sun = m.point(c, at, v)?
+        }
+        "tile" => {
+            let v = m.eval(c, n.kids[if n.kids.len() > 1 { 1u64 } else { 0 }])?
+            m.scene.style.tile = m.point(c, at, v)?
+        }
+        "ground" => {
+            let a = m.args(c, at)?
+            if a.pos.len() < 1 { fail oops(c, at, "write it like: ground moss step=2") }
+            m.scene.style.ground = m.ramp_of(c, at, a.pos[0])?
+            m.scene.style.ground_step = m.num_arg(c, at, mut a, "step", 2.0)?.to_f32()
+            a.done(c, "step")?
+        }
+        "finish" => {
+            let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: finish inked") }
+            m.scene.style.finish = match name {
+                "soft" => Finish.Soft,
+                "inked" => Finish.Inked,
+                "relight" => Finish.Relight,
+                _ => fail oops(c, at, "there is no finish '$name'. Choose from: soft inked relight"),
+            }
+        }
+        "ramp" => {
+            let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: ramp stone #1b1f30 #565569 #e2d5ab") }
+            let colors: Vec<u32> = []
+            for i in 2..n.kids.len() {
+                let v = m.eval(c, n.kids[i])?
+                let .Color(hex) = v else { fail oops(c, at, "a ramp is a name and then colors like #1b1f30") }
+                colors.push(hex)
+            }
+            if colors.len() == 0 { fail oops(c, at, "this ramp has no colors") }
+            if colors.len() == 1 { colors = shades_of(colors[0]) }
+            if m.scene.style.ramp_named(name) is .Some(r) { m.scene.style.ramps[r.to_u64()].colors = move colors }
+            else { m.scene.style.ramps.push(Ramp { name: move name, colors: move colors }) }
+        }
+        "expect" => {
+            let a = m.args(c, at)?
+            if a.take("height") is .Some(.Vec(p)) { m.scene.tall = .Some(Hope { low: p.x.to_f32(), high: p.y.to_f32() }) }
+            else { fail oops(c, at, "write it like: expect height=60,70 (in pixels)") }
+            a.done(c, "height")?
+        }
+        _ => return false,
+    }
+    true
+}
+
+fn Make.one(mut m: Make, c: Code, at: u32) -> f32 fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    if n.kids.len() != 2 { fail oops(c, at, "'${n.text}' takes one number") }
+    let v = m.eval(c, n.kids[1])?
+    m.num(c, at, v)?.to_f32()
+}
+
+fn Make.truth_of(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    if n.kids.len() != 2 { fail oops(c, at, "write: ${n.text} yes, or: ${n.text} no") }
+    let v = m.eval(c, n.kids[1])?
+    m.truth(c, at, v)?
+}

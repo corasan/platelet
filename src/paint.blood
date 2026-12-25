@@ -1,0 +1,184 @@
+/// What surfaces look like: a color ramp and a tone for each pixel.
+namespace sprig
+
+@derive(Copy)
+pub struct Coat { ramp: u32, tone: f32, glow: bool }
+
+/// Soft light from the sun and the sky, from 0 to 1.
+pub fn Scene.form(s: Scene, n: V3, ao: f32) -> f32 {
+    let sun = s.style.sun.unit()
+    let fill = v3(0.608, 0.355, 0.710)
+    let k = 0.62 * clampf(n.dot(sun), 0.0, 1.0) + 0.38 * clampf(n.dot(fill) * 0.5 + 0.5, 0.0, 1.0)
+    k * (0.45 + 0.55 * ao)
+}
+
+/// The light of a painter: from above and a little from the left, in four clear steps.
+fn hard_tone(n: V3, cam: Camera) -> f32 {
+    let lit = n.dot(cam.right) * -0.38 + n.dot(cam.up) * 0.62 + n.dot(cam.toward) * 0.55
+    if lit > 0.88 { 1.0 } else if lit > 0.36 { 0.0 } else if lit > -0.05 { -1.0 } else { -2.0 }
+}
+
+/// The place on a surface as if it were laid flat: along, and up.
+fn Prim.flat(p: Prim, q: V3, n: V3) -> (f32, f32) {
+    let m = p.spot.unturn(n)
+    match p.form {
+        .Prism => {
+            if m.y.abs() > 0.7 { return (q.x, q.z) }
+            let run = (p.half.x * p.half.x + 4.0 * p.half.z * p.half.z).sqrt()
+            (q.y, (q.z + p.half.z) * run / (2.0 * p.half.z))
+        }
+        .Rod | .Can => {
+            if m.z.abs() > 0.8 { return (q.x, q.y) }
+            (std.f32.atan2(q.y, q.x) * p.half.x.max(p.half.y), q.z)
+        }
+        _ => {
+            if m.z.abs() > m.x.abs().max(m.y.abs()) { (q.x, q.y) }
+            else if m.x.abs() > m.y.abs() { (q.y, q.z) }
+            else { (q.x, q.z) }
+        }
+    }
+}
+
+/// One stone, brick or shingle: its own random number, and how many pixels away its left and lower edges are.
+@derive(Copy)
+struct Cell { luck: f32, left: f32, low: f32, up: f32 }
+
+fn cell(u: f32, v: f32, size: V3, scale: f32, seed: u32, loose: f32) -> Cell {
+    let row = (v / size.y).floor()
+    let slip = unit_of(stir(stir(seed, low32(row.to_i64())), 77)) * loose + (if (row.to_i64() & 1) == 1 { 0.5f32 } else { 0.0 }) * (1.0 - loose)
+    let along = u / size.x + slip
+    let col = along.floor()
+    let fv = v / size.y - row
+    Cell {
+        luck: unit_of(stir(stir(seed, low32(row.to_i64())), low32(col.to_i64()))),
+        left: (along - col) * size.x * scale,
+        low: fv * size.y * scale,
+        up: fv,
+    }
+}
+
+pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: Camera) -> Coat {
+    let c = s.paints[p.paint.to_u64()]
+    let q = p.spot.take(at)
+    let seed = stir(b.seed, c.seed)
+    let scale = cam.scale * p.spot.s
+    // Fine grain is measured in people, so that a stone looks the same in every game.
+    let g = q.mul(1.0 / s.style.person)
+    let inked = s.style.finish == .Inked
+    let hard = hard_tone(n, cam)
+    let tone = c.base + (if !c.lit { 0.0 } else if inked { hard } else if s.style.finish == .Relight { c.span * 0.45 } else { s.form(n, ao) * c.span })
+    let ramp = c.ramp
+    let glow = c.glow
+    let own = unit_of(stir(seed, 5)) - 0.5
+    match c.look {
+        .Plain => tone += (noise(g, 14.0, seed) - 0.5) * c.rough * 2.0
+        .Cloth => {
+            let wave = sind((std.f32.atan2(q.y, q.x + 0.05 * s.style.person).to_f64() * 9.0 + g.z.to_f64() * 4.0) * 57.3).to_f32()
+            if wave < -0.62 { tone -= if inked { 1.0 } else { 0.7 } }
+            tone += (noise(g, 22.0, seed) - 0.5) * c.rough
+        }
+        .Stone => {
+            let (u, v) = p.flat(q, n)
+            let k = cell(u, v, c.size, scale, seed, 1.0)
+            tone += (k.luck - 0.5) * 1.5 + own * 0.5 + (noise(g, 7.0, seed) - 0.5) * 1.3 * (0.4 + c.rough) + (noise(g, 17.0, 6) - 0.5) * 1.6 * c.rough
+            let pits = noise(g, 27.0, 2)
+            if pits > 0.84 { tone -= 1.2 }
+            if k.left < 1.0 || k.low < 1.0 { tone -= 1.7 }
+            else if k.low > c.size.y * scale - 1.2 { tone += 0.6 }
+            tone = tone.max(0.8)
+        }
+        .Brick => {
+            let (u, v) = p.flat(q, n)
+            let k = cell(u, v, c.size, scale, seed, 0.0)
+            tone += (k.luck - 0.5) * 1.7 + (noise(g, 5.0, 3) - 0.5) * 1.2 * c.rough
+            if k.left < 1.0 || k.low < 1.0 { ramp = c.also; tone = if c.also == c.ramp { tone - 1.4 } else { c.base - 0.4 } }
+        }
+        .Wood => {
+            // The grain runs along the longest side.
+            let h = p.half
+            let w = if p.form != .Box { v3(g.x, g.y, g.z * 0.12) }
+                else if h.x >= h.y && h.x >= h.z { v3(g.x * 0.12, g.y, g.z) }
+                else if h.y >= h.z { v3(g.x, g.y * 0.12, g.z) } else { v3(g.x, g.y, g.z * 0.12) }
+            let lines = noise(w, 24.0, seed)
+            let fine = noise(w, 52.0, 27)
+            tone += own * 0.9 + (lines - 0.5) * 2.2 * c.rough + (fine - 0.5) * 1.4 * c.rough
+            if (lines - 0.5).abs() < 0.035 { tone -= 1.0 }
+            tone = tone.max(0.5)
+        }
+        .Planks => {
+            let (u, v) = p.flat(q, n)
+            let k = cell(u, v, c.size, scale, seed, 1.0)
+            let w = v3(u / s.style.person, v / s.style.person * 0.1, k.luck * 9.0)
+            tone += (k.luck - 0.5) * 1.5 + (noise(w, 26.0, 21) - 0.5) * 2.2 * c.rough
+            if k.left < 1.0 { tone -= 1.6 } else if k.low < 1.0 { tone -= 0.9 }
+        }
+        .Shingles | .Thatch => {
+            let (u, v) = p.flat(q, n)
+            let straw = c.look == .Thatch
+            let k = cell(u, v, c.size, scale, seed, 1.0)
+            tone += (k.luck - 0.5) * (if straw { 1.6f32 } else { 2.2 }) + (noise(g, 3.0, 8) - 0.5) * 1.4 * c.rough
+            if k.low < 1.0 { tone -= if straw { 0.7 } else { 1.5 } }
+            else if k.low < 2.0 { tone += 0.5 }
+            if k.left < 1.0 && !straw { tone -= 0.9 }
+        }
+        .Metal => {
+            let lit = n.dot(cam.right) * -0.45 + n.dot(cam.up) * 0.55 + n.dot(cam.toward) * 0.60
+            if lit > 0.965 { tone += if inked { 1.0 } else { 1.8 } }
+            if noise(v3(g.x, g.y, g.z * 0.5), 22.0, 71) > 0.80 { tone -= if inked { 1.0 } else { 0.5 } }
+        }
+        .Hair => {
+            let turn = std.f32.atan2(q.y, q.x + 0.03)
+            let strands = sind(((turn * 8.0 + g.z * 14.0 + (noise(g, 5.0, 36) - 0.5) * 7.0) * 57.3).to_f64()).to_f32()
+            tone = tone.min(c.base + (if inked { hard.min(0.0) } else { c.span }))
+            if strands < -0.70 { tone -= 1.0 } else if strands > 0.72 && hard > -1.0 { tone += 1.0 }
+        }
+        .Skin => if inked {
+            let lit = n.dot(cam.right) * -0.38 + n.dot(cam.up) * 0.62 + n.dot(cam.toward) * 0.55
+            tone = c.base + (if lit > 0.60 { 1.0f32 } else if lit > -0.05 { 0.0 } else { -1.0 })
+        }
+        .Plaster => {
+            tone += (noise(g, 4.0, seed) - 0.5) * 1.2 * c.rough + (noise(g, 19.0, 4) - 0.5) * 0.9 * c.rough
+            // Rain leaves streaks.
+            if noise(v3(g.x, g.y, g.z * 0.15), 12.0, 9) > 0.78 { tone -= 0.6 }
+        }
+        .Moss => {
+            let leaf = noise(g, 38.0, 15) - noise(g.add(v3(0.012, -0.012, 0.024)), 38.0, 15)
+            tone += leaf * 4.0 + (noise(g, 5.0, 16) - 0.5) * 1.8
+            if noise(g, 6.0, 19) > 0.68 { ramp = c.also }
+        }
+        .Glass => {
+            let (u, v) = p.flat(q, n)
+            let k = cell(u + v, v - u, c.size, scale, 3, 0.0)
+            tone += (k.luck - 0.5) * 1.4
+            if k.left < 1.0 || k.low < 1.0 { tone -= 1.4 }
+        }
+        .Mail => {
+            let ring = ((q.z / (0.034 * s.style.person)).floor() + ((q.x + q.y) / (0.030 * s.style.person)).floor()).to_i64() & 1
+            tone += ring.to_f32()
+        }
+        .Dirt => tone += (noise(g, 6.0, seed) - 0.5) * 2.0 + (noise(g, 21.0, 12) - 0.5) * 2.0 * c.rough
+        .Glow => tone = c.base + hard * 0.5 + (noise(g, 12.0, 41) - 0.5) * c.rough
+        .Crystal => {
+            let m = p.spot.unturn(n)
+            let facet = (m.dot(v3(0.2, 0.9, 0.4)) * 2.0).round() * 0.5
+            tone += facet * 1.5 + (if (noise(v3(g.x, g.y, g.z * 0.35), 13.0, 42) - 0.5).abs() < 0.05 { 1.1f32 } else { 0.0 })
+        }
+        .Burning => {
+            // Hot below, cloth above.
+            let heat = (0.30 - (q.z + p.half.z) / (2.0 * p.half.z).max(0.001)) * 2.2 + (noise(v3(g.x, g.y, g.z * 0.45), 15.0, 77) - 0.5) * 0.9
+            glow = heat > 0.1
+            if glow { ramp = c.also; tone = 0.8 + heat * 4.0 }
+        }
+    }
+    if c.wear > 0.0 && noise(g, 14.0, 70) > 1.0 - c.wear { tone -= 1.0 }
+    if c.moss > 0.0 {
+        let patch = noise(v3(g.x, g.y, g.z * 0.4), 3.6, 11) * 0.62 + noise(g, 12.0, 12) * 0.24 + noise(g, 34.0, 17) * 0.14
+        let top = if n.z > 0.35 { 0.14 + c.moss * 0.52 } else { c.moss * 0.42 }
+        if patch < top {
+            let leaf = noise(g, 38.0, 15) - noise(g.add(v3(0.012, -0.012, 0.024)), 38.0, 15)
+            ramp = c.also
+            tone = 1.8 + s.form(n, ao) * 1.8 + leaf * 4.0
+        } else if patch < top + 0.03 { tone -= 0.8 }
+    }
+    Coat { ramp, tone: clampf(tone, c.low, c.high), glow }
+}

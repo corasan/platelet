@@ -1,0 +1,214 @@
+/// What one picture is made of, after a file has run: shapes, paints, hand pixels and the style.
+namespace sprig
+
+@derive(Copy, Eq)
+pub enum Form { Box, Ball, Rod, Can, Ring, Prism }
+
+@derive(Copy, Eq)
+pub enum Join { Add, Cut, Keep }
+
+/// One basic shape in its own small space: centered, with its long way along z where it has one.
+@derive(Copy)
+pub struct Prim {
+    form: Form,
+    join: Join,
+    blend: f32,
+    spot: Spot,
+    /// Half sizes of a box or prism, radii of a ball. Rod, can and ring: x is the first radius,
+    /// y the second, z half the length.
+    half: V3,
+    round: f32,
+    /// How wide the top of a box is, compared to its foot.
+    taper: f32,
+    paint: u32,
+}
+
+/// Shapes that are drawn as one body: the first one, and what was cut from it or melted into it.
+@derive(Copy)
+pub struct Solid {
+    first: u32,
+    count: u32,
+    /// The ball around it, in the world.
+    mid: V3,
+    reach: f32,
+    part: u32,
+    layer: u32,
+    /// Stays the same when other parts change, so textures don't jump.
+    seed: u32,
+}
+
+pub struct PartInfo {
+    name: str,
+    /// The outer part it belongs to. Dark lines run between things, soft ones inside them.
+    thing: u32,
+    line: u32,
+    layer: u32,
+    /// How many bodies it has so far.
+    made: u32 = 0,
+}
+
+@derive(Copy, Eq)
+pub enum Look { Plain, Cloth, Stone, Brick, Wood, Planks, Shingles, Thatch, Metal, Hair, Skin, Plaster, Moss, Glass, Mail, Dirt, Glow, Crystal, Burning }
+
+@derive(Copy)
+pub struct Paint {
+    look: Look,
+    ramp: u32,
+    /// The second color, for moss, joints or fire.
+    also: u32,
+    base: f32,
+    span: f32,
+    rough: f32,
+    low: f32,
+    high: f32,
+    size: V3,
+    seed: u32,
+    wear: f32,
+    moss: f32,
+    glow: bool,
+    lit: bool,
+}
+
+/// A cloud of small leaves.
+@derive(Copy)
+pub struct Tuft {
+    spot: Spot,
+    size: V3,
+    count: u32,
+    leaf: u32,
+    cone: bool,
+    fill: f32,
+    paint: u32,
+    seed: u32,
+    part: u32,
+    layer: u32,
+}
+
+/// One pixel that somebody placed by hand.
+@derive(Copy)
+pub struct Dot { x: i32, y: i32, ramp: u32, step: f32, glow: bool }
+
+pub struct Stamp {
+    name: str,
+    at: V3,
+    /// Only drawn where this part can be seen. NONE draws it always.
+    on: u32,
+    part: u32,
+    layer: u32,
+    line: u32,
+    dots: Vec<Dot>,
+}
+
+pub struct Mark { name: str, at: V3, foot: bool }
+
+@derive(Copy, Eq)
+pub enum FxKind { Fire, Smoke, Sparks, Splash, Burst, Slash, Magic }
+
+@derive(Copy)
+pub struct Fx {
+    kind: FxKind,
+    spot: Spot,
+    size: V3,
+    count: u32,
+    seed: u32,
+    ramp: u32,
+    age: f32,
+    spread: f32,
+    part: u32,
+    layer: u32,
+}
+
+pub struct Ramp { name: str, colors: Vec<u32> }
+
+pub struct Pose { name: str, frames: u32, fps: f32, loops: bool }
+
+@derive(Copy, Eq)
+pub enum Finish { Soft, Inked, Relight }
+
+pub struct Style {
+    name: str = "plain",
+    scale: f32 = 32.0,
+    tilt: f32 = 30.0,
+    turn: f32 = 45.0,
+    sun: V3 = V3 { x: -0.5, y: 0.42, z: 0.62 },
+    ramps: Vec<Ramp>,
+    finish: Finish = .Soft,
+    dither: f32 = 0.35,
+    ground: u32 = 0,
+    ground_step: f32 = 2.0,
+    person: f32 = 1.0,
+    /// A tile of the ground in pixels, for the grid in previews. 0 draws none.
+    tile: V3 = V3 { x: 0.0, y: 0.0, z: 0.0 },
+    max_height: f32 = 6.0,
+    fps: f32 = 10.0,
+}
+
+@derive(Copy)
+pub struct Hope { low: f32, high: f32 }
+
+pub const NONE: u32 = 4294967295
+
+pub struct Scene {
+    prims: Vec<Prim>,
+    solids: Vec<Solid>,
+    parts: Vec<PartInfo>,
+    layers: Vec<str>,
+    paints: Vec<Paint>,
+    tufts: Vec<Tuft>,
+    stamps: Vec<Stamp>,
+    marks: Vec<Mark>,
+    fx: Vec<Fx>,
+    style: Style,
+    poses: Vec<Pose>,
+    params: Vec<str>,
+    views: u32,
+    lean: f32,
+    shadow: bool,
+    floats: bool,
+    tall: Option<Hope>,
+}
+
+pub const DIRS: [str; 8] = ["s", "sw", "w", "nw", "n", "ne", "e", "se"]
+
+pub fn dir_index(name: str) -> Option<u32> {
+    for i in 0..8u64 {
+        if DIRS[i] == name { return .Some(i.to_u32()) }
+    }
+    .None
+}
+
+pub fn Scene.new() -> Scene {
+    Scene {
+        prims: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [],
+        style: Style { ramps: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
+    }
+}
+
+pub fn Style.ramp_named(s: Style, name: str) -> Option<u32> {
+    for i in 0..s.ramps.len() {
+        if s.ramps[i].name == name { return .Some(i.to_u32()) }
+    }
+    .None
+}
+
+/// The color of a ramp at a step, dark to light.
+@inline
+pub fn Style.color(s: Style, ramp: u32, step: f32) -> u32 {
+    let r = s.ramps[ramp.to_u64()].colors.view_of()
+    let top = (r.len() - 1).to_f32()
+    r[clampf(step + 0.5, 0.0, top).floor().to_u64()]
+}
+
+/// The camera: where it stands, and what is right and up in the picture.
+@derive(Copy)
+pub struct Camera { toward: V3, right: V3, up: V3, scale: f32 }
+
+pub fn Style.camera(s: Style) -> Camera {
+    let a = s.turn.to_f64()
+    let e = s.tilt.to_f64()
+    let ca = cosd(a).to_f32()
+    let sa = sind(a).to_f32()
+    let ce = cosd(e).to_f32()
+    let se = sind(e).to_f32()
+    Camera { toward: v3(ce * ca, ce * sa, se), right: v3(sa, 0.0 - ca, 0.0), up: v3(0.0 - se * ca, 0.0 - se * sa, ce), scale: s.scale }
+}

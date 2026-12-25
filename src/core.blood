@@ -1,0 +1,193 @@
+/// Small math shared by the whole program: 3D vectors, placements, and noise that is
+/// the same on every machine.
+namespace sprig
+
+pub struct Oops {
+    file: str,
+    line: u32,
+    msg: str,
+}
+
+@derive(Copy, Eq)
+pub struct V3 { x: f32, y: f32, z: f32 }
+
+@inline
+pub fn v3(x: f32, y: f32, z: f32) -> V3 { V3 { x, y, z } }
+@inline
+pub fn V3.add(a: V3, b: V3) -> V3 { V3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+@inline
+pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+@inline
+pub fn V3.mul(a: V3, k: f32) -> V3 { V3 { x: a.x * k, y: a.y * k, z: a.z * k } }
+@inline
+pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+@inline
+pub fn V3.len(a: V3) -> f32 { a.dot(a).sqrt() }
+
+pub fn V3.cross(a: V3, b: V3) -> V3 {
+    V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x }
+}
+
+pub fn V3.unit(a: V3) -> V3 {
+    let n = a.len()
+    if n < 0.0000001 { V3 { x: 0.0, y: 0.0, z: 1.0 } } else { a.mul(1.0 / n) }
+}
+
+/// Where something stands: turned by the three rows, scaled, then moved.
+/// `to_world` of a local point is rows-transposed times the point, times `s`, plus `t`.
+@derive(Copy)
+pub struct Spot { rx: V3, ry: V3, rz: V3, t: V3, s: f32 }
+
+pub fn Spot.home() -> Spot {
+    Spot { rx: v3(1.0, 0.0, 0.0), ry: v3(0.0, 1.0, 0.0), rz: v3(0.0, 0.0, 1.0), t: v3(0.0, 0.0, 0.0), s: 1.0 }
+}
+
+/// Turns a direction from local to world.
+@inline
+pub fn Spot.turn(m: Spot, p: V3) -> V3 { v3(m.rx.dot(p), m.ry.dot(p), m.rz.dot(p)) }
+
+@inline
+pub fn Spot.put(m: Spot, p: V3) -> V3 { m.turn(p).mul(m.s).add(m.t) }
+
+/// Turns a world direction back to local.
+@inline
+pub fn Spot.unturn(m: Spot, d: V3) -> V3 { m.rx.mul(d.x).add(m.ry.mul(d.y)).add(m.rz.mul(d.z)) }
+
+@inline
+pub fn Spot.take(m: Spot, p: V3) -> V3 { m.unturn(p.sub(m.t)).mul(1.0 / m.s) }
+
+/// The placement that first does `inner`, then `outer`.
+pub fn Spot.after(outer: Spot, inner: Spot) -> Spot {
+    let cx = v3(inner.rx.x, inner.ry.x, inner.rz.x)
+    let cy = v3(inner.rx.y, inner.ry.y, inner.rz.y)
+    let cz = v3(inner.rx.z, inner.ry.z, inner.rz.z)
+    Spot {
+        rx: v3(outer.rx.dot(cx), outer.rx.dot(cy), outer.rx.dot(cz)),
+        ry: v3(outer.ry.dot(cx), outer.ry.dot(cy), outer.ry.dot(cz)),
+        rz: v3(outer.rz.dot(cx), outer.rz.dot(cy), outer.rz.dot(cz)),
+        t: outer.put(inner.t),
+        s: outer.s * inner.s,
+    }
+}
+
+const DEG: f64 = 0.017453292519943295
+
+pub fn sind(a: f64) -> f64 { std.f64.sin(a * DEG) }
+pub fn cosd(a: f64) -> f64 { std.f64.cos(a * DEG) }
+
+/// A turn by degrees around x, then y, then z, about the point `pivot`.
+pub fn Spot.turned(ax: f64, ay: f64, az: f64, pivot: V3) -> Spot {
+    let one = fn_axis(0, ax)
+    let two = fn_axis(1, ay)
+    let three = fn_axis(2, az)
+    let r = three.after(two.after(one))
+    let moved = r.turn(pivot)
+    Spot { t: pivot.sub(moved), ..r }
+}
+
+priv fn fn_axis(axis: u64, deg: f64) -> Spot {
+    let c = cosd(deg).to_f32()
+    let s = sind(deg).to_f32()
+    let h = Spot.home()
+    if axis == 0 { Spot { ry: v3(0.0, c, 0.0 - s), rz: v3(0.0, s, c), ..h } }
+    else if axis == 1 { Spot { rx: v3(c, 0.0, s), rz: v3(0.0 - s, 0.0, c), ..h } }
+    else { Spot { rx: v3(c, 0.0 - s, 0.0), ry: v3(s, c, 0.0), ..h } }
+}
+
+/// The turn that carries +z onto `d`.
+pub fn Spot.aim(d: V3) -> Spot {
+    let w = d.unit()
+    let help = if w.z.abs() > 0.99 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }
+    let u = help.cross(w).unit()
+    let v = w.cross(u)
+    Spot { rx: v3(u.x, v.x, w.x), ry: v3(u.y, v.y, w.y), rz: v3(u.z, v.z, w.z), t: v3(0.0, 0.0, 0.0), s: 1.0 }
+}
+
+/// Mixes whole numbers into one that looks random. The same everywhere.
+@inline
+@overflow(wrap)
+pub fn stir(h: u32, v: u32) -> u32 {
+    let a = (h ^ v) * 16777619
+    let b = (a ^ (a >> 13)) * 1540483477
+    b ^ (b >> 15)
+}
+
+@inline
+pub fn unit_of(h: u32) -> f32 { (h & 16777215).to_f32() / 16777216.0 }
+
+pub fn luck(a: i64, b: i64, c: i64) -> f32 {
+    unit_of(stir(stir(stir(2166136261, low32(a)), low32(b)), low32(c)))
+}
+
+@inline
+pub fn low32(a: i64) -> u32 { (a & 4294967295).to_u32() }
+
+@inline
+priv fn corner(x: i64, y: i64, z: i64, seed: u32) -> f32 {
+    unit_of(stir(stir(stir(seed, low32(x)), low32(y)), low32(z)))
+}
+
+/// Smooth noise from 0 to 1.
+pub fn noise(p: V3, freq: f32, seed: u32) -> f32 {
+    let q = p.mul(freq)
+    let fx = q.x.floor()
+    let fy = q.y.floor()
+    let fz = q.z.floor()
+    let x = fx.to_i64()
+    let y = fy.to_i64()
+    let z = fz.to_i64()
+    let a = ease(q.x - fx)
+    let b = ease(q.y - fy)
+    let c = ease(q.z - fz)
+    let s = stir(2166136261, seed)
+    let v00 = mixf(corner(x, y, z, s), corner(x + 1, y, z, s), a)
+    let v10 = mixf(corner(x, y + 1, z, s), corner(x + 1, y + 1, z, s), a)
+    let v01 = mixf(corner(x, y, z + 1, s), corner(x + 1, y, z + 1, s), a)
+    let v11 = mixf(corner(x, y + 1, z + 1, s), corner(x + 1, y + 1, z + 1, s), a)
+    mixf(mixf(v00, v10, b), mixf(v01, v11, b), c)
+}
+
+@inline
+priv fn ease(f: f32) -> f32 { f * f * (3.0 - 2.0 * f) }
+@inline
+pub fn mixf(a: f32, b: f32, t: f32) -> f32 { a + (b - a) * t }
+@inline
+pub fn clampf(x: f32, lo: f32, hi: f32) -> f32 { x.max(lo).min(hi) }
+
+/// How far apart two words are, for "did you mean".
+pub fn word_gap(a: str, b: str) -> u64 {
+    let n = b.len()
+    let row: Vec<u64> = [i for i in 0..n + 1]
+    for i in 0..a.len() {
+        let last = row[0]
+        row[0] = i + 1
+        for j in 0..n {
+            let up = row[j + 1]
+            let cost: u64 = if a.byte(i) == b.byte(j) { 0 } else { 1 }
+            let best = std.num.min(std.num.min(row[j] + 1, up + 1), last + cost)
+            last = up
+            row[j + 1] = best
+        }
+    }
+    row[n]
+}
+
+/// ", did you mean 'width'?" when one of the known words is close.
+pub fn near_word(word: str, known: [str]) -> str {
+    let best: u64 = 3
+    let pick = ""
+    for k in known {
+        let d = word_gap(word, k)
+        if d < best && d < k.len() {
+            best = d
+            pick = k.clone()
+        }
+    }
+    if pick.is_empty() { "" } else { ", did you mean '$pick'?" }
+}
+
+pub fn fmt1(x: f64) -> str {
+    let r = (x.abs() * 10.0 + 0.5).floor().to_u64()
+    let sign = if x < 0.0 && r > 0 { "-" } else { "" }
+    if r % 10 == 0 { "$sign${r / 10}" } else { "$sign${r / 10}.${r % 10}" }
+}

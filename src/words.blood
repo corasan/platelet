@@ -1,0 +1,105 @@
+/// Cuts a sprig file into words.
+namespace sprig
+
+@derive(Copy, Eq)
+pub enum Tok { Name, Num, Text, Color, Row, Mark, Line, End }
+
+pub struct Word {
+    tok: Tok,
+    text: str,
+    num: f64,
+    line: u32,
+    /// A space or a new line came before it.
+    gap: bool,
+}
+
+fn is_letter(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_' }
+fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+
+pub fn hex_digit(c: u8) -> Option<u32> {
+    if is_digit(c) { .Some((c - '0').to_u32()) }
+    else if c >= 'a' && c <= 'f' { .Some((c - 'a').to_u32() + 10) }
+    else if c >= 'A' && c <= 'F' { .Some((c - 'A').to_u32() + 10) }
+    else { .None }
+}
+
+/// The number behind "#rrggbb" at `at`, or nothing when it is a comment.
+fn color_at(b: [u8], at: u64) -> Option<u32> {
+    if at + 7 > b.len() { return .None }
+    let v: u32 = 0
+    for i in 1..7u64 {
+        let .Some(d) = hex_digit(b[at + i]) else { return .None }
+        v = v * 16 + d
+    }
+    if at + 7 < b.len() && (is_letter(b[at + 7]) || is_digit(b[at + 7])) { return .None }
+    .Some(v)
+}
+
+pub fn cut_words(file: str, src: str) -> Vec<Word> fails { Oops } {
+    let b: [u8] = src
+    let out: Vec<Word> = []
+    let line: u32 = 1
+    let i: u64 = 0
+    let gap = true
+    let fresh = true
+    while i < b.len() {
+        let c = b[i]
+        if c == '\n' {
+            out.push(Word { tok: .Line, text: "", num: 0.0, line, gap })
+            line += 1
+            i += 1
+            gap = true
+            fresh = true
+            continue
+        }
+        if c == ' ' || c == '\t' || c == '\r' { i += 1; gap = true; continue }
+        if c == '#' {
+            if color_at(b, i) is .Some(v) {
+                out.push(Word { tok: .Color, text: "", num: v.to_f64(), line, gap })
+                i += 7
+                gap = false
+                continue
+            }
+            while i < b.len() && b[i] != '\n' { i += 1 }
+            continue
+        }
+        let from = i
+        if c == '|' && fresh {
+            while i < b.len() && b[i] != '\n' { i += 1 }
+            let row: view str = src[from + 1..i]
+            out.push(Word { tok: .Row, text: row.trim(), num: 0.0, line, gap })
+            continue
+        }
+        fresh = false
+        if is_letter(c) {
+            while i < b.len() && (is_letter(b[i]) || is_digit(b[i])) { i += 1 }
+            out.push(Word { tok: .Name, text: src[from..i].clone(), num: 0.0, line, gap })
+        } else if is_digit(c) || (c == '.' && i + 1 < b.len() && is_digit(b[i + 1])) {
+            while i < b.len() && (is_digit(b[i]) || (b[i] == '.' && !(i + 1 < b.len() && b[i + 1] == '.'))) { i += 1 }
+            let digits = src[from..i].clone()
+            let whole = if c == '.' { "0$digits" } else { digits.clone() }
+            let v = std.num.parse_f64(whole) catch {
+                _ => fail Oops { file: file.clone(), line, msg: "'$digits' is not a number" }
+            }
+            out.push(Word { tok: .Num, text: move digits, num: v, line, gap })
+        } else if c == '"' {
+            i += 1
+            while i < b.len() && b[i] != '"' && b[i] != '\n' { i += 1 }
+            if i >= b.len() || b[i] == '\n' { fail Oops { file: file.clone(), line, msg: "this text has no closing quote" } }
+            out.push(Word { tok: .Text, text: src[from + 1..i].clone(), num: 0.0, line, gap })
+            i += 1
+        } else {
+            let two: view str = if i + 1 < b.len() && b[i + 1] < 128 && c < 128 { src[i..i + 2] } else { "" }
+            let long = two == ".." || two == "<=" || two == ">=" || two == "==" || two == "!=" || two == "&&" || two == "||"
+            if !long && !"{}()[],=:+-*/%<>!?.".contains(if c < 128 { src[i..i + 1] } else { "~" }) {
+                fail Oops { file: file.clone(), line, msg: "I can't read the character at '${src[i..src.floor_char_boundary(std.num.min(i + 8, src.len()))]}'" }
+            }
+            i += if long { 2 } else { 1 }
+            out.push(Word { tok: .Mark, text: src[from..i].clone(), num: 0.0, line, gap })
+        }
+        gap = false
+    }
+    out.push(Word { tok: .Line, text: "", num: 0.0, line, gap: true })
+    out.push(Word { tok: .End, text: "", num: 0.0, line, gap: true })
+    out
+}

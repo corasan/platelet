@@ -1,0 +1,348 @@
+/// The commands that make something: shapes, leaves, effects and hand pixels.
+namespace sprig
+
+/// at= is the middle of a shape. on= is the middle of its underside, which is easier for things that stand.
+fn Make.stand(m: Make, c: Code, at: u32, mut a: Args, half_up: f32) -> Spot fails { Oops } {
+    let turn = m.turn_arg(c, at, mut a)?
+    let r = Spot.turned(turn.x.to_f64(), turn.y.to_f64(), turn.z.to_f64(), v3(0.0, 0.0, 0.0))
+    if a.take("on") is .Some(v) {
+        let p = m.point(c, at, v)?
+        return Spot { t: p.add(r.turn(v3(0.0, 0.0, half_up))), ..r }
+    }
+    let p = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+    Spot { t: p, ..r }
+}
+
+/// Between two points, with the long way along z. Answers half the length as well.
+fn Make.between(m: Make, c: Code, at: u32, mut a: Args) -> Option<(Spot, f32)> fails { Oops } {
+    let .Some(f) = a.take("from") else { return .None }
+    let .Some(t) = a.take("to") else { fail oops(c, at, "'${a.of}' has from= but no to=") }
+    let p = m.point(c, at, f)?
+    let q = m.point(c, at, t)?
+    let d = q.sub(p)
+    .Some((Spot { t: p.add(d.mul(0.5)), ..Spot.aim(d) }, d.len() * 0.5))
+}
+
+fn no_size(c: Code, at: u32, of: str, what: str) -> Oops { oops(c, at, "'$of' needs $what") }
+
+fn Make.shape(mut m: Make, c: Code, at: u32, name: str, mut a: Args, join: Join) fails { Oops } {
+    let blend = m.num_arg(c, at, mut a, "blend", 0.0)?.to_f32()
+    let round = m.num_arg(c, at, mut a, "round", 0.0)?.to_f32()
+    let paint = if a.take("paint") is .Some(v) { m.paint_of(c, at, v)? } else { m.paint }
+    if name == "tube" { return m.tube(c, at, mut a, join, blend, paint)? }
+    let form: Form = .Box
+    let half = v3(0.5, 0.5, 0.5)
+    let taper: f32 = 1.0
+    let spot = Spot.home()
+    let known = ""
+    match name {
+        "box" => {
+            taper = m.num_arg(c, at, mut a, "taper", 1.0)?.to_f32()
+            let .Some(v) = a.take("size") else { fail no_size(c, at, name, "size=wide,deep,tall") }
+            half = m.vec_or(c, at, "size", v)?.mul(0.5)
+            spot = m.stand(c, at, mut a, half.z)?
+            known = "at on size turn round taper paint blend"
+        }
+        "beam" => {
+            let .Some(got) = m.between(c, at, mut a)? else { fail no_size(c, at, name, "from= and to=") }
+            let (s, h) = got
+            let .Some(v) = a.take("size") else { fail no_size(c, at, name, "size=wide,thick") }
+            let w = m.vec_or(c, at, "size", v)?
+            half = v3(w.x * 0.5, w.y * 0.5, h)
+            taper = m.num_arg(c, at, mut a, "taper", 1.0)?.to_f32()
+            spot = s
+            known = "from to size round taper paint blend"
+        }
+        "ball" | "sphere" | "ellipsoid" => {
+            form = .Ball
+            half = m.vec_arg(c, at, mut a, "r", half)?
+            if a.take("size") is .Some(v) { half = m.vec_or(c, at, "size", v)?.mul(0.5) }
+            spot = m.stand(c, at, mut a, half.z)?
+            known = "at on r size turn paint blend"
+        }
+        "rod" | "capsule" | "can" | "cylinder" | "cone" => {
+            form = if name == "rod" || name == "capsule" { .Rod } else { .Can }
+            let r = m.num_arg(c, at, mut a, "r", 0.1)?.to_f32()
+            let r2 = m.num_arg(c, at, mut a, "r2", if name == "cone" { 0.0 } else { r.to_f64() })?.to_f32()
+            if m.between(c, at, mut a)? is .Some(got) {
+                let (s, h) = got
+                spot = s
+                half = v3(r, r2, h)
+            } else {
+                let h = m.num_arg(c, at, mut a, "h", 0.5)?.to_f32() * 0.5
+                half = v3(r, r2, h)
+                spot = m.stand(c, at, mut a, h)?
+            }
+            known = "from to r r2 at on h turn round paint blend"
+        }
+        "ring" | "torus" => {
+            form = .Ring
+            half = v3(m.num_arg(c, at, mut a, "r", 0.3)?.to_f32(), m.num_arg(c, at, mut a, "thick", 0.05)?.to_f32(), 0.0)
+            spot = m.stand(c, at, mut a, half.y)?
+            known = "at on r thick turn paint blend"
+        }
+        "prism" | "roof" => {
+            form = .Prism
+            let .Some(v) = a.take("size") else { fail no_size(c, at, name, "size=wide,deep,tall") }
+            half = m.vec_or(c, at, "size", v)?.mul(0.5)
+            let ridge = m.word_arg(c, mut a, "ridge")
+            spot = m.stand(c, at, mut a, half.z)?
+            if ridge is .Some(way) {
+                if way == "x" {
+                    spot = spot.after(Spot.turned(0.0, 0.0, 90.0, v3(0.0, 0.0, 0.0)))
+                    half = v3(half.y, half.x, half.z)
+                } else if way != "y" { fail oops(c, at, "ridge can be x or y") }
+            }
+            known = "at on size ridge turn round paint blend"
+        }
+        _ => fail oops(c, at, "there is no shape '$name'"),
+    }
+    a.done(c, known)?
+    if half.x < 0.0 || half.y < 0.0 || half.z < 0.0 { fail oops(c, at, "'$name' has a negative size") }
+    m.add_prim(Prim { form, join, blend, spot: m.spot.after(spot), half, round, taper, paint })
+}
+
+fn Make.vec_or(m: Make, c: Code, at: u32, name: str, v: Val) -> V3 fails { Oops } {
+    match v {
+        .Num(x) => v3(x.to_f32(), x.to_f32(), x.to_f32()),
+        _ => m.point(c, at, v) catch { e => fail Oops { file: e.file, line: e.line, msg: "$name: ${e.msg}" } },
+    }
+}
+
+pub fn Prim.reach(p: Prim) -> f32 {
+    let h = p.half
+    let r = match p.form {
+        .Box => h.mul(p.taper.max(1.0)).len(),
+        .Prism => h.len(),
+        .Ball => h.x.max(h.y).max(h.z),
+        .Rod => h.z + h.x.max(h.y),
+        .Can => (h.z * h.z + h.x.max(h.y) * h.x.max(h.y)).sqrt(),
+        .Ring => h.x + h.y,
+    }
+    r * p.spot.s
+}
+
+/// The ball around two balls.
+fn around(a: V3, ra: f32, b: V3, rb: f32) -> (V3, f32) {
+    let d = b.sub(a)
+    let far = d.len()
+    if far + rb <= ra { return (a, ra) }
+    if far + ra <= rb { return (b, rb) }
+    let r = (far + ra + rb) * 0.5
+    (a.add(d.mul((r - ra) / far)), r)
+}
+
+fn Make.add_prim(mut m: Make, p: Prim) {
+    let reach = p.reach()
+    if p.join != .Add {
+        // It works on every body of this part so far that it touches.
+        for i in m.solid_from..m.scene.solids.len() {
+            let s = m.scene.solids[i]
+            if s.layer != m.layer { continue }
+            if p.join == .Cut && s.mid.sub(p.spot.t).len() > s.reach + reach { continue }
+            m.grow(i, p)
+        }
+        return
+    }
+    if p.blend > 0.0 && m.scene.solids.len() > m.solid_from {
+        let i = m.scene.solids.len() - 1
+        m.grow(i, p)
+        let s = m.scene.solids[i]
+        let (mid, r) = around(s.mid, s.reach, p.spot.t, reach + p.blend * 0.25)
+        m.scene.solids[i].mid = mid
+        m.scene.solids[i].reach = r
+        return
+    }
+    let part = m.part.to_u64()
+    let seed: u32 = stir(stir(2166136261, m.ask_seed), m.scene.parts[part].made)
+    let name: [u8] = m.scene.parts[part].name
+    for b in name { seed = stir(seed, b.to_u32()) }
+    m.scene.parts[part].made += 1
+    m.scene.solids.push(Solid { first: m.scene.prims.len().to_u32(), count: 1, mid: p.spot.t, reach, part: m.part, layer: m.layer, seed })
+    m.scene.prims.push(p)
+}
+
+/// Adds a shape to a body. The shapes of one body always lie side by side in the list.
+fn Make.grow(mut m: Make, i: u64, p: Prim) {
+    let s = m.scene.solids[i]
+    let from = s.first.to_u64()
+    let count = s.count.to_u64()
+    if from + count != m.scene.prims.len() {
+        let first = m.scene.prims.len().to_u32()
+        for j in from..from + count { m.scene.prims.push(m.scene.prims[j]) }
+        m.scene.solids[i].first = first
+    }
+    m.scene.prims.push(p)
+    m.scene.solids[i].count += 1
+}
+
+/// A smooth line through points, thick or thin on the way.
+fn Make.tube(mut m: Make, c: Code, at: u32, mut a: Args, join: Join, blend: f32, paint: u32) fails { Oops } {
+    let .Some(.List(l)) = a.take("path") else { fail oops(c, at, "'tube' needs path=[(0,0,0), (0,0,1), ...]") }
+    let pts: Vec<V3> = []
+    for v in m.lists[l.to_u64()] { pts.push(m.point(c, at, v)?) }
+    if pts.len() < 2 { fail oops(c, at, "a path needs at least 2 points") }
+    let radii: Vec<f32> = []
+    match a.take("r") {
+        .Some(.List(q)) => { for v in m.lists[q.to_u64()] { radii.push(m.num(c, at, v)?.to_f32()) } }
+        .Some(.Vec(p)) => {
+            let all = [p.x, p.y, p.z, p.w]
+            for i in 0..p.n.to_u64() { radii.push(all[i].to_f32()) }
+        }
+        .Some(v) => radii.push(m.num(c, at, v)?.to_f32()),
+        .None => radii.push(0.05),
+    }
+    let bends = m.num_arg(c, at, mut a, "bends", 4.0)?.max(1.0).min(12.0).to_u64()
+    a.done(c, "path r bends paint")?
+    let line: Vec<V3> = []
+    let n = pts.len()
+    for i in 0..n - 1 {
+        let p1 = pts[i]
+        let p2 = pts[i + 1]
+        let p0 = if i == 0 { p1.mul(2.0).sub(p2) } else { pts[i - 1] }
+        let p3 = if i + 2 >= n { p2.mul(2.0).sub(p1) } else { pts[i + 2] }
+        for j in 0..bends {
+            let t = j.to_f32() / bends.to_f32()
+            line.push(p1.mul(2.0).add(p2.sub(p0).mul(t)).add(p0.mul(2.0).sub(p1.mul(5.0)).add(p2.mul(4.0)).sub(p3).mul(t * t)).add(p1.mul(3.0).sub(p0).sub(p2.mul(3.0)).add(p3).mul(t * t * t)).mul(0.5))
+        }
+    }
+    line.push(pts[n - 1])
+    let count = line.len()
+    for i in 0..count - 1 {
+        let ra = along(radii, i.to_f32() / (count - 1).to_f32())
+        let rb = along(radii, (i + 1).to_f32() / (count - 1).to_f32())
+        let d = line[i + 1].sub(line[i])
+        let spot = Spot { t: line[i].add(d.mul(0.5)), ..Spot.aim(d) }
+        // One body, so that its joints leave no lines.
+        let melt: f32 = if i == 0 { blend } else { 0.0001 }
+        m.add_prim(Prim { form: .Rod, join, blend: melt, spot: m.spot.after(spot), half: v3(ra, rb, d.len() * 0.5), round: 0.0, taper: 1.0, paint })
+    }
+}
+
+fn along(r: [f32], t: f32) -> f32 {
+    if r.len() == 1 { return r[0] }
+    let x = t * (r.len() - 1).to_f32()
+    let i = std.num.min(x.floor().to_u64(), r.len() - 2)
+    mixf(r[i], r[i + 1], x - i.to_f32())
+}
+
+fn Make.leaves(mut m: Make, c: Code, at: u32) fails { Oops } {
+    let a = m.args(c, at)?
+    let size = m.vec_arg(c, at, mut a, "size", v3(1.0, 1.0, 1.0))?
+    let count = m.num_arg(c, at, mut a, "count", 200.0)?
+    let leaf = m.num_arg(c, at, mut a, "leaf", 2.0)?
+    let fill = m.num_arg(c, at, mut a, "fill", 0.35)?
+    let seed = m.num_arg(c, at, mut a, "seed", 0.0)?
+    let form = m.word_arg(c, mut a, "shape") ?? "ball"
+    if form != "ball" && form != "cone" { fail oops(c, at, "leaves can have shape=ball or shape=cone") }
+    let paint = if a.take("paint") is .Some(v) { m.paint_of(c, at, v)? } else { m.paint }
+    let spot = m.stand(c, at, mut a, size.z * 0.5)?
+    a.done(c, "at on size count leaf fill seed shape turn paint")?
+    m.scene.tufts.push(Tuft {
+        spot: m.spot.after(spot), size: size.mul(0.5), count: count.max(0.0).min(60000.0).to_u32(), leaf: leaf.max(1.0).min(5.0).to_u32(),
+        cone: form == "cone", fill: fill.to_f32(), paint, seed: stir(m.ask_seed, seed.to_u32()), part: m.part, layer: m.layer,
+    })
+}
+
+const FXS: str = "fire smoke sparks splash burst slash magic"
+
+fn Make.fx_command(mut m: Make, c: Code, at: u32) fails { Oops } {
+    let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: fx fire at=0,0,0 size=.4,.8") }
+    let kind = match name {
+        "fire" => FxKind.Fire, "smoke" => FxKind.Smoke, "sparks" => FxKind.Sparks, "splash" => FxKind.Splash,
+        "burst" => FxKind.Burst, "slash" => FxKind.Slash, "magic" => FxKind.Magic,
+        _ => fail oops(c, at, "there is no effect '$name'${near_word(name, FXS.split(" "))}. Choose from: $FXS"),
+    }
+    let a = m.args(c, at)?
+    let size = m.vec_arg(c, at, mut a, "size", v3(0.5, 1.0, 0.5))?
+    let count = m.num_arg(c, at, mut a, "count", match kind { .Fire => 22.0, .Smoke => 14.0, .Sparks => 18.0, .Splash => 20.0, .Burst => 26.0, .Slash => 1.0, .Magic => 22.0 })?
+    let seed = m.num_arg(c, at, mut a, "seed", 1.0)?
+    let sym = m.id(c, "t")
+    let now = if m.slot(sym) is .Some(i) { m.num(c, at, m.env[i].val)? } else { 0.0 }
+    let age = m.num_arg(c, at, mut a, "t", now)?
+    let spread = m.num_arg(c, at, mut a, "spread", 1.0)?
+    let .Some(color) = a.take("color") else { fail oops(c, at, "which color? Write: fx $name color=...") }
+    let ramp = m.ramp_of(c, at, color)?
+    let spot = m.stand(c, at, mut a, 0.0)?
+    a.done(c, "at size count seed t spread color turn")?
+    m.scene.fx.push(Fx {
+        kind, spot: m.spot.after(spot), size, count: count.max(1.0).min(400.0).to_u32(), seed: stir(m.ask_seed, seed.to_u32()), ramp,
+        age: age.to_f32(), spread: spread.to_f32(), part: m.part, layer: m.layer,
+    })
+}
+
+/// key K=ink,0 W=steel,5,glow says what the letters in stamps mean.
+fn Make.key_command(mut m: Make, c: Code, at: u32) fails { Oops } {
+    let a = m.args(c, at)?
+    for i in 0..a.named.len() {
+        let name = a.named[i].name.clone()
+        if name.len() != 1 { fail oops(c, at, "a key is one letter, not '$name'") }
+        let ramp: u32 = 0
+        let step: f32 = 3.0
+        let glow = false
+        match a.named[i].val {
+            .List(l) => {
+                let v = m.lists[l.to_u64()].clone()
+                ramp = m.ramp_of(c, at, v[0])?
+                if v.len() > 1 { step = m.num(c, at, v[1])?.to_f32() }
+                glow = v.len() > 2
+            }
+            v => ramp = m.ramp_of(c, at, v)?,
+        }
+        m.keys.push(Key { letter: name.byte(0), ramp, step, glow })
+    }
+}
+
+fn Make.find_part(m: Make, name: str) -> Option<u32> {
+    for i in 0..m.scene.parts.len() {
+        if m.scene.parts[i].name == name { return .Some(i.to_u32()) }
+    }
+    .None
+}
+
+fn Make.stamp(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
+    let n = c.nodes[at.to_u64()]
+    if n.num == 0.0 { fail oops(c, at, "a stamp needs rows of pixels: stamp eyes at=0,0,1 { and then lines like | .KK. }") }
+    let name = m.title(c, at)? ?? "stamp"
+    let a = m.args(c, at)?
+    let p = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+    let x0 = m.num_arg(c, at, mut a, "x", 0.0)?.floor().to_i32()
+    let y0 = m.num_arg(c, at, mut a, "y", 0.0)?.floor().to_i32()
+    let flip = m.flag_arg(c, at, mut a, "flip", false)?
+    let on = NONE
+    if m.word_arg(c, mut a, "on") is .Some(w) {
+        let .Some(id) = m.find_part(w) else {
+            let known: Vec<str> = [q.name.clone() for q in m.scene.parts]
+            fail oops(c, at, "on=$w: no part has this name yet${near_word(w, known)}")
+        }
+        on = id
+    }
+    a.done(c, "at x y flip on")?
+    let dots: Vec<Dot> = []
+    let y = y0
+    for kid in c.nodes[n.kids[0].to_u64()].kids {
+        let rows = c.nodes[kid.to_u64()]
+        if rows.is != .Rows { fail oops(c, kid, "a stamp only holds rows that begin with |") }
+        for r in rows.kids {
+            let row: [u8] = c.nodes[r.to_u64()].text
+            for i in 0..row.len() {
+                if row[i] == '.' || row[i] == ' ' { continue }
+                let found = false
+                let j = m.keys.len()
+                while j > 0 && !found {
+                    j -= 1
+                    if m.keys[j].letter == row[i] {
+                        let k = m.keys[j]
+                        let x = x0 + i.to_i32()
+                        dots.push(Dot { x: if flip { 0 - 1 - x } else { x }, y, ramp: k.ramp, step: k.step, glow: k.glow })
+                        found = true
+                    }
+                }
+                if !found { fail oops(c, r, "this row uses the letter '${c.nodes[r.to_u64()].text[i..i + 1]}', but no key says what it means. Write: key X=ramp,step") }
+            }
+            y += 1
+        }
+    }
+    let part = m.part
+    m.scene.stamps.push(Stamp { name: move name, at: m.spot.put(p), on, part, layer: m.layer, line: n.line, dots: move dots })
+}

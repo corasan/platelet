@@ -1,0 +1,362 @@
+/// Turns words into a tree. Nodes live in one list and point at each other by number.
+namespace sprig
+
+@derive(Copy, Eq)
+pub enum Is {
+    Num, Text, Name, Color, Vec, List, Call, Field, Index, Pick, Neg, Not
+    Add, Sub, Mul, Div, Mod, Lt, Gt, Le, Ge, Same, Differ, And, Or
+    Block, Let, Set, Out, For, Range, If, Def, Fun, Cmd, Arg, Rows
+}
+
+pub struct Node {
+    is: Is,
+    line: u32,
+    file: u32 = 0,
+    /// The number of `text` in the list of all words.
+    sym: u32 = 0,
+    num: f64 = 0.0,
+    text: str = "",
+    kids: Vec<u32>,
+}
+
+/// Every word that a program uses, each with a number. Comparing numbers is fast.
+pub struct Names { list: Vec<str>, ids: Map<str, u32> }
+
+pub fn Names.new() -> Names { Names { list: [], ids: Map.new() } }
+
+pub fn Names.id(mut n: Names, word: str) -> u32 {
+    if n.ids.lookup(word) is .Some(i) { return i }
+    let i = n.list.len().to_u32()
+    n.list.push(word.clone())
+    n.ids.insert(word.clone(), i)
+    i
+}
+
+/// The files of one asset, read once and then run for every picture.
+pub struct Code {
+    files: Vec<str>,
+    nodes: Vec<Node>,
+    roots: Vec<u32>,
+    names: Names,
+}
+
+pub fn Code.new() -> Code { Code { files: [], nodes: [], roots: [], names: Names.new() } }
+
+struct Reader { file: str, file_id: u32, words: Vec<Word>, at: u64, code: Code }
+
+/// Adds a file and answers its number.
+pub fn Code.read(move c: Code, file: str, src: str) -> Code fails { Oops } {
+    let words = cut_words(file, src)?
+    let id = c.files.len().to_u32()
+    c.files.push(file.clone())
+    let r = Reader { file: file.clone(), file_id: id, words: move words, at: 0, code: move c }
+    let root = r.block(false)?
+    let Reader { code, .. } = move r
+    code.roots.push(root)
+    code
+}
+
+fn Reader.oops(r: Reader, msg: str) -> Oops {
+    Oops { file: r.file.clone(), line: r.words[r.at].line, msg: msg.clone() }
+}
+
+fn Reader.say(r: Reader) -> str {
+    let w = r.words[r.at]
+    match w.tok {
+        .Line => "the end of the line",
+        .End => "the end of the file",
+        .Color => "a color",
+        .Row => "a row of pixels",
+        _ => "'${w.text}'",
+    }
+}
+
+fn Reader.is_mark(r: Reader, m: str) -> bool { r.words[r.at].tok == .Mark && r.words[r.at].text == m }
+fn Reader.is_word(r: Reader, m: str) -> bool { r.words[r.at].tok == .Name && r.words[r.at].text == m }
+
+fn Reader.eat(mut r: Reader, m: str) -> bool {
+    if r.is_mark(m) { r.at += 1; true } else { false }
+}
+
+fn Reader.need(mut r: Reader, m: str) fails { Oops } {
+    if !r.eat(m) { fail r.oops("I expected '$m' here, but found ${r.say()}") }
+}
+
+fn Reader.name(mut r: Reader, what: str) -> str fails { Oops } {
+    if r.words[r.at].tok != .Name { fail r.oops("I expected $what here, but found ${r.say()}") }
+    r.at += 1
+    r.words[r.at - 1].text.clone()
+}
+
+fn Reader.put(mut r: Reader, move n: Node) -> u32 {
+    n.file = r.file_id
+    n.sym = r.code.names.id(n.text)
+    r.code.nodes.push(move n)
+    (r.code.nodes.len() - 1).to_u32()
+}
+
+fn Reader.skip_lines(mut r: Reader) {
+    while r.words[r.at].tok == .Line { r.at += 1 }
+}
+
+/// Statements up to the closing brace, or to the end of the file.
+fn Reader.block(mut r: Reader, inner: bool) -> u32 fails { Oops } {
+    let line = r.words[r.at].line
+    let kids: Vec<u32> = []
+    loop {
+        r.skip_lines()
+        if r.words[r.at].tok == .End {
+            if inner { fail Oops { file: r.file.clone(), line, msg: "the '{' on this line is never closed" } }
+            break
+        }
+        if r.is_mark("}") {
+            if !inner { fail r.oops("this '}' closes nothing") }
+            r.at += 1
+            break
+        }
+        kids.push(r.statement()?)
+    }
+    r.put(Node { is: .Block, line, kids: move kids })
+}
+
+fn Reader.body(mut r: Reader) -> u32 fails { Oops } {
+    r.need("{")?
+    r.block(true)?
+}
+
+fn Reader.end_line(mut r: Reader) fails { Oops } {
+    if r.words[r.at].tok == .Line { r.at += 1; return }
+    if r.words[r.at].tok == .End || r.is_mark("}") { return }
+    fail r.oops("I expected the end of the line, but found ${r.say()}")
+}
+
+fn Reader.statement(mut r: Reader) -> u32 fails { Oops } {
+    let line = r.words[r.at].line
+    if r.words[r.at].tok == .Row {
+        let kids: Vec<u32> = []
+        while r.words[r.at].tok == .Row {
+            let text = r.words[r.at].text.clone()
+            let l = r.words[r.at].line
+            r.at += 1
+            if r.words[r.at].tok == .Line { r.at += 1 }
+            kids.push(r.put(Node { is: .Text, line: l, text: move text, kids: [] }))
+        }
+        return r.put(Node { is: .Rows, line, kids: move kids })
+    }
+    let first = r.name("a command")?
+    if first == "let" || first == "out" {
+        let name = r.name("a name")?
+        r.need("=")?
+        let value = r.value()?
+        r.end_line()?
+        return r.put(Node { is: if first == "let" { .Let } else { .Out }, line, text: move name, kids: [value] })
+    }
+    if first == "for" {
+        let name = r.name("a name")?
+        if !r.is_word("in") { fail r.oops("write it like: for i in 0..6 { }") }
+        r.at += 1
+        let from = r.value()?
+        let what = from
+        if r.eat("..") {
+            let to = r.expr(0)?
+            what = r.put(Node { is: .Range, line, kids: [from, to] })
+        }
+        let body = r.body()?
+        r.end_line()?
+        return r.put(Node { is: .For, line, text: move name, kids: [what, body] })
+    }
+    if first == "if" { return r.if_rest(line)? }
+    if first == "def" {
+        let name = r.name("a name")?
+        let kids: Vec<u32> = [0]
+        r.need("(")?
+        while !r.eat(")") {
+            r.skip_lines()
+            let l = r.words[r.at].line
+            let arg = r.name("a parameter")?
+            let default: Vec<u32> = []
+            if r.eat("=") { default.push(r.expr(0)?) }
+            kids.push(r.put(Node { is: .Arg, line: l, text: move arg, kids: move default }))
+            r.skip_lines()
+            if !r.eat(",") && !r.is_mark(")") { fail r.oops("I expected ',' or ')' here, but found ${r.say()}") }
+            r.skip_lines()
+        }
+        let is_fun = r.eat("=")
+        kids[0] = if is_fun { r.value()? } else { r.body()? }
+        r.end_line()?
+        return r.put(Node { is: if is_fun { .Fun } else { .Def }, line, text: move name, kids: move kids })
+    }
+    if r.eat("=") {
+        let value = r.value()?
+        r.end_line()?
+        return r.put(Node { is: .Set, line, text: move first, kids: [value] })
+    }
+    // kids: the body (or 0 when there is none), then positional values, then named ones.
+    let kids: Vec<u32> = [0]
+    let bodied = false
+    loop {
+        let w = r.words[r.at].tok
+        if w == .Line || w == .End || r.is_mark("}") { break }
+        if r.is_mark("{") {
+            kids[0] = r.body()?
+            bodied = true
+            break
+        }
+        // "name: box at=..." names one shape.
+        if r.eat(":") {
+            let inner = r.statement()?
+            let block = r.put(Node { is: .Block, line, kids: [inner] })
+            let title = r.put(Node { is: .Name, line, text: first.clone(), kids: [] })
+            return r.put(Node { is: .Cmd, line, text: "part", num: 1.0, kids: [block, title] })
+        }
+        let next = r.words[r.at + 1]
+        if w == .Name && next.tok == .Mark && next.text == "=" {
+            let key = r.name("a name")?
+            r.at += 1
+            let l = r.words[r.at].line
+            let value = r.value()?
+            kids.push(r.put(Node { is: .Arg, line: l, text: move key, kids: [value] }))
+        } else {
+            kids.push(r.value()?)
+        }
+    }
+    r.end_line()?
+    r.put(Node { is: .Cmd, line, text: move first, num: if bodied { 1.0 } else { 0.0 }, kids: move kids })
+}
+
+fn Reader.if_rest(mut r: Reader, line: u32) -> u32 fails { Oops } {
+    let query = r.expr(0)?
+    let yes = r.body()?
+    let kids: Vec<u32> = [query, yes]
+    if r.is_word("else") {
+        r.at += 1
+        if r.is_word("if") {
+            r.at += 1
+            kids.push(r.if_rest(line)?)
+        } else {
+            kids.push(r.body()?)
+            r.end_line()?
+        }
+    } else {
+        r.end_line()?
+    }
+    r.put(Node { is: .If, line, kids: move kids })
+}
+
+/// One value: 1,2,3 without brackets is a vector.
+fn Reader.value(mut r: Reader) -> u32 fails { Oops } {
+    let line = r.words[r.at].line
+    let first = r.expr(0)?
+    if !r.is_mark(",") { return first }
+    let kids: Vec<u32> = [first]
+    while r.eat(",") { kids.push(r.expr(0)?) }
+    if kids.len() > 4 { fail Oops { file: r.file.clone(), line, msg: "a vector has at most 4 numbers. For a longer list write [a, b, c]" } }
+    r.put(Node { is: .Vec, line, kids: move kids })
+}
+
+fn sign_of(m: str) -> Option<(Is, u64)> {
+    match m {
+        "||" => .Some((Is.Or, 2)),
+        "&&" => .Some((Is.And, 3)),
+        "==" => .Some((Is.Same, 4)),
+        "!=" => .Some((Is.Differ, 4)),
+        "<" => .Some((Is.Lt, 5)),
+        ">" => .Some((Is.Gt, 5)),
+        "<=" => .Some((Is.Le, 5)),
+        ">=" => .Some((Is.Ge, 5)),
+        "+" => .Some((Is.Add, 6)),
+        "-" => .Some((Is.Sub, 6)),
+        "*" => .Some((Is.Mul, 7)),
+        "/" => .Some((Is.Div, 7)),
+        "%" => .Some((Is.Mod, 7)),
+        _ => .None,
+    }
+}
+
+fn Reader.expr(mut r: Reader, floor: u64) -> u32 fails { Oops } {
+    let left = r.atom()?
+    loop {
+        let line = r.words[r.at].line
+        if r.words[r.at].tok != .Mark { break }
+        if floor == 0 && r.eat("?") {
+            let yes = r.expr(0)?
+            r.need(":")?
+            let no = r.expr(0)?
+            left = r.put(Node { is: .Pick, line, kids: [left, yes, no] })
+            continue
+        }
+        let .Some(found) = sign_of(r.words[r.at].text) else { break }
+        let (is, weight) = found
+        if weight <= floor { break }
+        // "a -b" starts a new value, "a - b" and "a-b" subtract.
+        if is == .Sub && r.words[r.at].gap && !r.words[r.at + 1].gap { break }
+        r.at += 1
+        let right = r.expr(weight)?
+        left = r.put(Node { is, line, kids: [left, right] })
+    }
+    left
+}
+
+fn Reader.atom(mut r: Reader) -> u32 fails { Oops } {
+    let line = r.words[r.at].line
+    let tok = r.words[r.at].tok
+    let made: u32 = 0
+    if tok == .Num || tok == .Color {
+        made = r.put(Node { is: if tok == .Num { .Num } else { .Color }, line, num: r.words[r.at].num, kids: [] })
+        r.at += 1
+    } else if tok == .Text {
+        made = r.put(Node { is: .Text, line, text: r.words[r.at].text.clone(), kids: [] })
+        r.at += 1
+    } else if tok == .Name {
+        let name = r.name("a name")?
+        if r.is_mark("(") && !r.words[r.at].gap {
+            r.at += 1
+            let kids: Vec<u32> = []
+            while !r.eat(")") {
+                r.skip_lines()
+                kids.push(r.expr(0)?)
+                r.skip_lines()
+                if !r.eat(",") && !r.is_mark(")") { fail r.oops("I expected ',' or ')' here, but found ${r.say()}") }
+            }
+            made = r.put(Node { is: .Call, line, text: move name, kids: move kids })
+        } else {
+            made = r.put(Node { is: .Name, line, text: move name, kids: [] })
+        }
+    } else if r.eat("(") {
+        let kids: Vec<u32> = [r.expr(0)?]
+        while r.eat(",") { kids.push(r.expr(0)?) }
+        r.need(")")?
+        made = if kids.len() == 1 { kids[0] } else { r.put(Node { is: .Vec, line, kids: move kids }) }
+    } else if r.eat("[") {
+        let kids: Vec<u32> = []
+        r.skip_lines()
+        while !r.eat("]") {
+            kids.push(r.expr(0)?)
+            r.skip_lines()
+            if !r.eat(",") && !r.is_mark("]") { fail r.oops("I expected ',' or ']' here, but found ${r.say()}") }
+            r.skip_lines()
+        }
+        made = r.put(Node { is: .List, line, kids: move kids })
+    } else if r.eat("-") {
+        let x = r.expr(6)?
+        made = r.put(Node { is: .Neg, line, kids: [x] })
+    } else if r.eat("!") {
+        let x = r.expr(7)?
+        made = r.put(Node { is: .Not, line, kids: [x] })
+    } else {
+        fail r.oops("I expected a value here, but found ${r.say()}")
+    }
+    loop {
+        if r.is_mark(".") && !r.words[r.at].gap {
+            r.at += 1
+            let f = r.name("x, y or z")?
+            made = r.put(Node { is: .Field, line, text: move f, kids: [made] })
+        } else if r.is_mark("[") && !r.words[r.at].gap {
+            r.at += 1
+            let i = r.expr(0)?
+            r.need("]")?
+            made = r.put(Node { is: .Index, line, kids: [made, i] })
+        } else { break }
+    }
+    made
+}
