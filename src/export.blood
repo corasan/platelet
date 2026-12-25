@@ -559,7 +559,9 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
                     sky.push(solid_ | c)
                 } else {
                     sun.push(solid_ | pack(from_linear(a.x), from_linear(a.y), from_linear(a.z)))
-                    sky.push(pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
+                    // Behind the windows burns a lamp at night, and it is faint.
+                    let pane = p.flags & PANE != 0
+                    sky.push((if pane { 1509949440u32 } else { 0 }) | pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
                 }
                 let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
                 let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)

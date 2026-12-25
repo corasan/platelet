@@ -4,7 +4,7 @@
 name sunlit
 scale 24
 camera tilt=35 turn=45
-sun (.55, -.5, .72)
+sun (-.5, .55, .72)
 person 1.8
 tile (33.94, 19.47, 19.66)
 max_height 16
@@ -16,8 +16,8 @@ ramp oak #20150d #3d2a1c #5e4630 #7a5d3f #8a6a48 #a98a62
 ramp wood #2a2019 #46382b #625140 #7c6852 #927d64 #ad987c
 ramp shingle #2b2a29 #444240 #5d5a55 #75716a #8d8880 #a9a398
 ramp stone #37322b #56504a #6f685c #857d70 #9a9182 #b5a992
-ramp plaster #7d6a4e #a08a66 #c4ad82 #d2bd92 #d9c7a0 #e6d8b6
-ramp tile #4a2a1e #71402c #8a4a31 #9c5537 #a76444 #bd8160
+ramp plaster #7a6238 #967a4c #b0925c #c4a76d #d1b981 #e2cf9f
+ramp tile #46281f #6a4034 #82503d #965d46 #a56d54 #ba886b
 ramp thatch #4d3c20 #73592f #947540 #b09052 #c6a868 #dcc48a
 ramp moss #2b3318 #3b4520 #4f5a2c #626e36 #788444 #929c58
 ramp leaf #1c2c14 #2b411c #3d5826 #527033 #6b8a42 #8ba458
@@ -44,12 +44,12 @@ ground grass step=2.4
 
 paint timber = wood color=oak base=1.6 rough=.7
 paint boards = planks color=wood base=1.9 size=(.26, 2.6, .26)
-paint darkboards = planks color=oak base=1.2 size=(.26, 2.6, .26)
-paint slats = shingles color=shingle base=2.6 rough=.45 size=(.22, .30, .22)
-paint tiles = shingles color=tile base=1.8 rough=.2 size=(.20, .26, .20) moss=.12 also=moss
+paint darkboards = planks color=oak base=.8 size=(.26, 2.6, .26)
+paint slats = shingles color=shingle base=2.4 rough=.45 size=(.22, .30, .22)
+paint tiles = shingles color=tile base=1.3 rough=.2 size=(.20, .26, .20) moss=.12 also=moss
 paint straw = thatch color=thatch base=2.6
 paint rubble = stone color=stone base=2.4 size=(.42, .28, .42)
-paint lime = plaster color=plaster base=3
+paint lime = plaster color=plaster base=2.1
 paint pane = glass color=window base=1.8 size=(.16, .16, .16)
 paint iron = metal color=iron base=2
 paint foliage = plain color=leaf base=2 span=2

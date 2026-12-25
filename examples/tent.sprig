@@ -1,0 +1,33 @@
+# A patchwork tent.
+style forest
+
+let long = 1.9
+let wide = 1.7
+let high = 1.35
+paint poles = wood color=wood base=1.7 rough=.6
+
+part cloths {
+  for side in [-1, 1] {
+    let steps = 12
+    for i in 0..steps { for j in 0..9 {
+      let h = rand(i, j, side)
+      let c = h < .50 ? red : h < .70 ? wood : h < .88 ? teal : ash
+      let a = (i + .5) / steps
+      let y = ((j + .5) / 9 - .5) * long
+      place at=(side * wide / 2 * (1 - a), y, high * a) turn=(0, side * 57.8, 0) {
+        paint patch = cloth color=c base=(h > .5 && h < .7 ? 3.4 : 2.4) rough=.8
+        box at=0,0,0 size=(high / steps * 1.22, long / 9 + .01, .025) paint=patch
+      }
+    } }
+  }
+}
+part frame {
+  rod from=(0, -long / 2 - .16, high + .02) to=(0, long / 2 + .16, high + .02) r=.035 paint=poles
+  for y in [-long / 2 - .02, long / 2 + .02] {
+    rod from=(0, y, 0) to=(0, y, high + .10) r=.034 paint=poles
+  }
+}
+part bed {
+  box on=(-.32, 0, 0) size=(.46, 1.5, .09) round=.03 paint=teal
+  box on=(.32, 0, 0) size=(.46, 1.5, .09) round=.03 paint=red
+}

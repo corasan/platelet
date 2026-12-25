@@ -1,0 +1,23 @@
+# A treasure chest.
+style forest
+
+paint boards = planks color=red base=1.9 size=(.12, 2, .12)
+paint band = metal color=fire base=1.9
+param open = 0
+
+part body {
+  box on=(0, 0, .02) size=(.44, .77, .26) paint=boards round=.01
+  for y in [-.35, -.12, .12, .35] { box on=(0, y, 0) size=(.47, .045, .29) paint=band }
+}
+part lid {
+  place at=(0, 0, .28) about=(-.22, 0, 0) turn=(0, -open * 70, 0) {
+    can from=(0, -.385, 0) to=(0, .385, 0) r=.22 paint=boards
+    cut box at=(0, 0, -.25) size=(1, 2, .5)
+    for y in [-.35, -.12, .12, .35] { can from=(0, y - .022, 0) to=(0, y + .022, 0) r=.235 paint=band }
+    cut box at=(0, 0, -.25) size=(1, 2, .5)
+  }
+}
+part lock {
+  box at=(.235, 0, .25) size=(.04, .11, .13) round=.01 paint=band
+  ball at=(.258, 0, .25) r=.022 paint=ink
+}

@@ -12,8 +12,9 @@ Work like this: change one thing, look, read the notes, repeat. Show the user th
 `sprig gif` early, and `--vary roof=red,blue` when it is a matter of taste.
 
 ## Space
-x is forward, y is left, z is up, and the ground is z=0. Points are `(1, 0, .5)` or `1,0,.5`.
-Sizes are `(x, y, z)`. The camera looks at the front (+x) and the left or right side of a prop.
+In the picture x runs to the lower right, y to the lower left and z up. The ground is z=0. So you see
+the front (+x) on the right, the side +y on the left, where the sun shines, and the top. A person looks
+along +x and is turned for every side. Points are `(1, 0, .5)` or `1,0,.5`, sizes are `(x, y, z)`.
 `person` is the height of a grown-up in this style, so `.5 * person` is a table in every style.
 
 ## Shapes

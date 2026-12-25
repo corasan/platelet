@@ -1,0 +1,23 @@
+# A lamp post for a path.
+style forest
+
+part foot {
+  box on=(0, 0, 0) size=(.32, .32, .12) round=.02 paint=cobble
+  leaves on=(0, 0, .08) size=(.34, .34, .09) count=70 leaf=2 paint=foliage
+}
+part post {
+  paint timber = wood color=wood base=1.7 rough=.6
+  box on=(0, 0, .08) size=(.12, .12, 1.36) round=.02 taper=.85 paint=timber
+  box at=(0, .12, 1.38) size=(.10, .56, .09) round=.02 paint=timber
+  beam from=(0, 0, 1.10) to=(0, .26, 1.34) size=(.06, .06) paint=timber
+}
+part lamp {
+  let p = (0, .32, 1.04)
+  rod from=(p + (0, 0, .18)) to=(0, .32, 1.34) r=.012 paint=iron
+  cone from=(p + (0, 0, .10)) to=(p + (0, 0, .22)) r=.115 paint=coal
+  can at=p h=.20 r=.075 paint=glowglass
+  for a in [0, 60, 120, 180, 240, 300] {
+    rod from=(p + (cos(a) * .085, sin(a) * .085, -.10)) to=(p + (cos(a) * .085, sin(a) * .085, .10)) r=.011 paint=coal
+  }
+  can at=(p + (0, 0, -.12)) h=.04 r=.095 paint=coal
+}

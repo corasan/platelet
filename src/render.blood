@@ -23,6 +23,8 @@ pub const HAND: u32 = 4
 pub const RIM: u32 = 8
 pub const LEAF: u32 = 16
 pub const SPARK: u32 = 32
+/// Window glass, which shines at night in games that light their sprites themselves.
+pub const PANE: u32 = 64
 
 pub struct Frame {
     w: u32,
@@ -326,6 +328,7 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         f.px[i].tone = got.tone
         f.px[i].ramp = got.ramp
         if got.glow { f.px[i].flags |= GLOW }
+        if s.paints[prim.paint.to_u64()].look == .Glass { f.px[i].flags |= PANE }
     }
 }
 

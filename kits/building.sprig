@@ -6,7 +6,8 @@
 #   window side=front at=1.6 z=1.4
 #   chimney at=(1, -1) height=1.4
 #
-# front is +x, back is -x, left is +y, right is -y. A house remembers its size, so doors and
+# In the picture you see left (+y, the sunny side) and front (+x, on the right). back is -x and right
+# is -y, so you only see those in the views from behind. A house remembers its size, so doors and
 # windows find their wall. One unit is one unit of the style: a metre in "sunlit".
 
 let house_x = 0
