@@ -1,0 +1,119 @@
+# The banner of platelet: a cell that falls apart into pixels and closes again, while light runs over the name.
+# See it with: platelet gif docs/brand/banner.platelet --zoom 2
+style ink
+shadow no
+floats
+views 1
+pose heal frames=60 fps=15
+
+paint wet = plain color=red base=.55 span=4.6 rough=0
+paint dry = plain color=bone base=.8 span=4 rough=0
+paint name = glow color=red base=3 span=0 rough=0
+paint shine = glow color=red base=4 span=0 rough=0
+paint chalk = plain color=bone span=0 rough=0 base=5
+paint dust = plain color=bone span=0 rough=0 base=2
+paint star = plain color=bone span=0 rough=0 base=3.4
+
+# --- A flat canvas that faces the camera: 640 by 240 pixels, counted from the upper left ---
+def flat(x, y, w, h, near=0, paint=name) { box at=(near, (320 - x - w / 2) / 100, (120 - y - h / 2) / 100) size=(.02, w / 100, h / 100) paint=paint }
+
+# Letters as (left, top, wide, high), 22 high
+let P = [(0, 0, 4, 22), (4, 0, 6, 3), (4, 10, 6, 3), (7, 1, 4, 11)]
+let L = [(0, 0, 4, 22), (4, 18, 5, 4)]
+let A = [(0, 1, 4, 21), (7, 1, 4, 21), (1, 0, 9, 3), (4, 11, 3, 4)]
+let T = [(0, 0, 10, 4), (3, 4, 4, 18)]
+let E = [(0, 0, 4, 22), (4, 0, 5, 4), (4, 9, 4, 4), (4, 18, 5, 4)]
+def letter(list, left, paint, near) { for r in list { flat x=(33 + (left + r.x) * 3) y=(72 + r.y * 3) w=(r.z * 3) h=(r.w * 3) near=near paint=paint } }
+def name_of(paint, near) {
+  letter list=P left=0 paint=paint near=near
+  letter list=L left=13 paint=paint near=near
+  letter list=A left=24 paint=paint near=near
+  letter list=T left=37 paint=paint near=near
+  letter list=E left=49 paint=paint near=near
+  letter list=L left=60 paint=paint near=near
+  letter list=E left=71 paint=paint near=near
+  letter list=T left=82 paint=paint near=near
+}
+# The small letters of platelet's own sheets: 5 by 7 pixels, a bit for each one, read from the last to the first.
+let small = [32801505808, 15170932878, 18834663985, 33840644639, 17734058527, 0, 15621670449, 32801509969, 33424543876, 0, 33840644624, 15621211694, 32801509969, 0, 15621670449, 15620359727, 33840644639, 19115132465, 33424543876, 16660235326]
+def words(list, left, top) {
+  for n in 0..len(list) {
+    let bits = list[n]
+    for k in 0..35 {
+      if bits % 2 == 1 { flat x=(left + n * 14 + (4 - k % 5) * 2) y=(top + (6 - floor(k / 5)) * 2) w=2 h=2 near=2 paint=chalk }
+      bits = floor(bits / 2)
+    }
+  }
+}
+
+# --- The cell ---
+let s = .115
+let R = 1.15
+# Half the thickness at a distance from the middle: thin in the middle, thick near the rim.
+def half(r) = r >= R ? 0 : .33 * sqrt(max(0, 1 - (r / R) * (r / R))) * (.25 + 1.9 * (r / R) * (r / R))
+# How far it has come apart, from 0 to 1 and back, with a rest at both ends.
+let apart = smooth(clamp((.5 - .5 * cos(t * 360)) * 1.3 - .15, 0, 1))
+# Where the smooth part ends in each row. It eats its way to the left.
+def edge(i) = mix(-12, .6 + 2.6 * noise(i * .37) + i * .3, apart)
+
+# Its outline from the middle of the lower side around the rim to the middle of the upper side.
+let around = [(0, -0.083), (0.139, -0.091), (0.275, -0.115), (0.408, -0.151), (0.534, -0.193), (0.653, -0.234), (0.763, -0.268), (0.861, -0.288), (0.946, -0.288), (1.018, -0.267), (1.075, -0.224), (1.117, -0.161), (1.142, -0.084), (1.15, 0), (1.142, 0.084), (1.117, 0.161), (1.075, 0.224), (1.018, 0.267), (0.946, 0.288), (0.861, 0.288), (0.763, 0.268), (0.653, 0.234), (0.534, 0.193), (0.408, 0.151), (0.275, 0.115), (0.139, 0.091), (0, 0.083)]
+def whole(paint) { lathe path=around paint=paint }
+
+def cell() {
+  part body {
+    whole wet
+    for i in -11..11 { cut box at=(i * s, floor(edge(i)) * s - 2, 0) size=(s * 1.12, 4, 2) }
+  }
+  part pixels {
+    for i in -11..11 {
+      for m in -11..floor(edge(i)) {
+        let y = (m + .5) * s
+        let r = sqrt(i * s * i * s + y * y)
+        if half(r) > .03 {
+          let far = clamp((edge(i) - m - 1) / 12, 0, 1)
+          let away = far * far * (.35 + 1.0 * rand(i * 31 + m))
+          box at=(i * s * (1 + far * .14), y - away * .64, (rand(i * 7 + m * 13) - .4) * far * .7) size=(s * .9, s * .9, mix(half(r) * 2, s * .9, min(1, far * 1.6))) paint=wet
+        }
+      }
+    }
+  }
+}
+
+# A small cell that tumbles. Half a turn looks the same as none, so the loop closes.
+def drifter(x, y, big, tip, roll, way=1, paint=dry) {
+  place at=(-4, (320 - x) / 100, (120 - y) / 100 + .03 * wave(t + x / 97)) scale=big {
+    place turn=(0, tip, roll) { place turn=(way * t * 180, 0, 0) { whole paint } }
+  }
+}
+
+place turn=(0, -30, 45) {
+  layer sky {
+    for i in 0..70 {
+      if rand(i + 5) > .25 || wave(t + rand(i)) > -.3 { flat x=floor(rand(i * 3 + 1) * 638) y=floor(rand(i * 5 + 2) * 238) w=1 h=1 near=(-8) paint=(rand(i * 7) > .7 ? star : dust) }
+    }
+    # These four hold the frame open.
+    for x in [0, 639] { for y in [0, 239] { flat x=x y=y w=1 h=1 near=(-8) paint=dust } }
+  }
+  part far1 { drifter 334 28 .19 20 30 }
+  part far2 { drifter 600 42 .33 (-20) 40 way=(-1) }
+  part far3 { drifter 342 206 .13 60 10 way=(-1) }
+  part far4 { drifter 596 204 .25 10 (-40) }
+  part far5 { drifter 388 222 .09 40 0 way=1 paint=wet }
+  place at=(0, (320 - 462) / 100, 0) turn=(0, 70, 0) { cell }
+  layer letters {
+    name_of name 2
+    words small 33 156
+  }
+  # Two bands of light run over the name while the cell is whole.
+  if t < .32 {
+    layer wide {
+      name_of shine 2.03
+      keep box at=(2.1, (320 - mix(-20, 350, t / .32)) / 100, .15) size=(1, .18, 3) turn=(-24, 0, 0)
+    }
+    layer thin {
+      name_of shine 2.03
+      keep box at=(2.1, (320 - mix(-44, 326, t / .32)) / 100, .15) size=(1, .05, 3) turn=(-24, 0, 0)
+    }
+  }
+}
