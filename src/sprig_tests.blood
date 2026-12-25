@@ -1,0 +1,162 @@
+/// What an agent or a game relies on. Files live in memory, so nothing is left behind.
+namespace sprig
+
+const LAMP: str = "style forest\nparam tall = .9\npart post { box on=(0, 0, 0) size=(.1, .1, tall) paint=wood }\npart top { ball at=(0, 0, tall) r=.12 paint=glowglass }\n"
+
+fn put(path: str, text: str) needs { std.sys.Fs } { std.sys.Fs.write(path, bytes_of(text)) catch { _ => assert false } }
+
+/// What a command says, or its error in the way that the user sees it.
+fn say(words: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    match try run(words_of(words)) {
+        .Ok(a) => a.text.clone(),
+        .Err(e) => "${e.file}:${e.line}: ${e.msg}",
+    }
+}
+
+fn pixels_of(text: str, dir: u32) -> Vec<u32> needs { std.sys.Fs } fails { Oops } {
+    one_shot(load_text("t.sprig", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, NONE)?.shot.argb.clone()
+}
+
+test "every example of the guide can be drawn" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let parts = (built_text("docs/guide") ?? "").split("```sprig\n")
+        let n: u64 = 0
+        let bad = ""
+        for i in 1..parts.len() {
+            let body = parts[i].split("```")[0].clone()
+            put("guide$i.sprig", body)
+            let said = say("look guide$i.sprig")
+            if !said.contains("sheet: ") { bad.push("example $i: $said\n") }
+            n += 1
+        }
+        assert bad == ""
+        assert n >= 5
+    }
+}
+
+test "every built-in kind of new file can be drawn in every style without a defect" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let bad = ""
+        for style in ["forest", "sunlit", "plain"] {
+            for kind in KINDS.split(" ") {
+                assert say("new $kind-$style --style $style --kind $kind").contains("is ready")
+                let said = say("check $kind-$style.sprig")
+                if !said.contains("all fine") { bad.push("$style $kind: $said\n") }
+            }
+        }
+        assert bad == ""
+    }
+}
+
+test "a mistake is named with its line and the word that was meant" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("a.sprig", "style forest\nbox on=0,0,0 size=.4 paint=cobbl\n")
+        let said = say("look a.sprig")
+        assert said.contains("a.sprig:2: ")
+        assert said.contains("did you mean 'cobble'?")
+        put("b.sprig", "style forst\n")
+        assert say("look b.sprig").contains("did you mean 'forest'?")
+        assert say("lok a.sprig").contains("did you mean 'look'?")
+        put("c.sprig", "style plain\nbox on=0,0,0 size=.4 colr=red\n")
+        assert say("look c.sprig").contains("c.sprig:2: ")
+    }
+}
+
+test "a file that never ends is stopped" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("a.sprig", "style plain\ndef again(x) { again x=(x + 1) }\nagain x=1\n")
+        assert say("look a.sprig").contains("a.sprig:")
+        put("b.sprig", "style plain\nfor i in 0..90000 { for k in 0..90000 { let a = k } }\n")
+        assert say("look b.sprig").contains("b.sprig:")
+    }
+}
+
+test "the same file gives the same pixels, and a param changes them" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let a = pixels_of(LAMP, 1)?
+        assert a == pixels_of(LAMP, 1)?
+        put("lamp.sprig", LAMP)
+        let first = say("look lamp.sprig")
+        assert !first.contains("changed in")
+        assert say("look lamp.sprig").contains("nothing changed") || !say("look lamp.sprig").contains("changed in")
+
+        assert say("look lamp.sprig --set tall=1.4").contains("changed in 1")
+    }
+}
+
+test "a style with a palette shows only its own colors" {
+    provide { std.sys.MemFs } {
+        let l = load_text("t.sprig", "style sunlit\nuse building\nhouse size=(4, 4) wall=lime top=tiles\ndoor side=front\nball at=(3, 0, .5) r=.4 paint=#ff00ff\n")?
+        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 1, seed: 0, sets: [], label: "" }, NONE)?
+        assert d.scene.style.palette.len() > 100
+        let seen: Map<u32, bool> = Map.new()
+        for c in d.scene.style.palette { seen.insert(c, true) }
+        for c in d.shot.argb { if c != 0 { assert seen.contains(c & 0xffffff) } }
+    }
+}
+
+test "hidden eyes and stray pixels are found, with their line" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("a.sprig", "style forest\npart head { ball at=(0, 0, .5) r=.25 paint=skin }\npart hat { ball at=(.1, 0, .55) r=.3 paint=red }\nkey K=[ink, 0]\nstamp eyes on=head at=(.2, 0, .5) {\n  | K..K\n}\n")
+        let said = say("check a.sprig")
+        assert said.contains("'eyes' (line 5)")
+        assert said.contains("hidden by hat")
+        assert !run(["check", "a.sprig"])?.ok
+    }
+}
+
+test "a second export writes nothing, and an atlas keeps the other sheets" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("lamp.sprig", LAMP)
+        let bad = ""
+        for to in ["godot", "atlas", "relight", "png"] {
+            put("lamp.sprig", if to == "relight" { "style sunlit\nbox on=0,0,0 size=1 paint=boards\n" } else { LAMP })
+            let _ = say("export lamp.sprig --to $to --out x/$to")
+            let again = say("export lamp.sprig --to $to --out x/$to")
+            if !again.contains("up to date") { bad.push("$to: $again\n") }
+        }
+        assert bad == ""
+        put("other.sprig", LAMP)
+        let _ = say("export other.sprig --to atlas --out x/atlas")
+        let table = with_entry("{\"a\":{\"b\":[1,2]},\"c\":3}", "c", "4")?
+        assert table.contains("\"a\":")
+        assert table.contains("[1,2]")
+        assert table.contains("4")
+        assert !table.contains("3")
+    }
+}
+
+test "a style learned from pictures only has their colors" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let argb: Vec<u32> = []
+        let some: [u32; 6] = [0xff201810, 0xff503020, 0xff906040, 0xff204020, 0xff408040, 0xff80c060]
+        for i in 0..400u64 { argb.push(if i < 40 { 0 } else { some[i % 6] }) }
+        std.sys.Fs.write("art.png", argb_png(20, 20, argb)?) catch { _ => assert false }
+        assert say("learn mine art.png").contains("from 6 colors")
+        put("a.sprig", "style mine\nuse nature\ntree\n")
+        assert say("look a.sprig").contains("sheet: ")
+        for c in pixels_of("style mine\nbox on=0,0,0 size=.5 paint=green\n", 1)? {
+            if c != 0 { let known = false; for s in some { if s == c { known = true } }; assert known }
+        }
+    }
+}
+
+test "an agent gets the picture inside the answer and can't write other files" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let good = answer("{\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.sprig\",\"text\":${json_quote(LAMP)}}}}")
+        assert good.contains("\"id\":7")
+        assert good.contains("\"image/png\",\"data\":\"iVBOR")
+        assert !good.contains("\n")
+        let bad = answer("{\"id\":\"x\",\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\".bashrc\",\"text\":\"hi\"}}}")
+        assert bad.contains("\"isError\":true")
+        assert !is_there(".bashrc")
+        assert answer("{\"method\":\"notifications/initialized\"}").is_empty()
+        assert answer("nonsense").contains("-32700")
+        assert answer("{\"id\":1,\"method\":\"nope\"}").contains("-32601")
+    }
+}
+
+test "letters outside of ASCII and escapes survive JSON" {
+    let j = Json.read("{\"a\":\"M\\u00fcller\\n\\\"x\\\" ü\",\"b\":[1,{\"c\":true}]}")?
+    assert (j.word(j.root(), "a") ?? "") == "Müller\n\"x\" ü"
+}

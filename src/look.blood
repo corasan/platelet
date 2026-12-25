@@ -44,7 +44,7 @@ pub fn save(path: str, bytes: [u8]) -> bool needs { std.sys.Fs } fails { Oops } 
     let b: [u8] = path
     let i = b.len()
     while i > 0 && b[i - 1] != '/' { i -= 1 }
-    if i > 1 { std.sys.Fs.make_dir_all(path[0..i - 1]) catch { _ => fail wrong("I can't make the folder of $path") } }
+    if i > 1 { std.sys.Fs.make_dir_all(path[0..i - 1].clone()) catch { _ => fail wrong("I can't make the folder of $path") } }
     std.sys.Fs.write_atomic(path, bytes) catch { _ => fail wrong("I can't write $path") }
     true
 }
