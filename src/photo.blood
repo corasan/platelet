@@ -224,7 +224,11 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
                 sun = sun.add(c.mul(0.30))
                 sky = sky.add(c.mul(0.30))
             }
-            if p.flags & PANE != 0 { lamp += c.x.max(c.y).max(c.z) * PANE_POWER }
+            if p.flags & PANE != 0 {
+                // Behind a dark window a room is lit. Stained glass already has bright colors.
+                let shine = c.x.max(c.y).max(c.z)
+                lamp += if s.is_stained(p) { shine * PANE_POWER } else { (shine * 5.0).min(PANE_POWER) }
+            }
             if s.lamps.len() > 0 && (sx + sy) % 2 == 0 { lamp += 2.0 * c.x.max(c.y) * s.lamplight(rig, p.p, p.n) }
             let away = (sx * 2 - FINE + 1).abs() + (sy * 2 - FINE + 1).abs()
             if away < least { least = away; best = p }
