@@ -115,7 +115,7 @@ the names and places of things. So a picture can be compared with the last one, 
 | `kits` | `folk`, `building`, `nature`, `gothic` and `clutter`, written in the language itself |
 | `examples` | buildings, props and trees |
 | `docs/guide.md` | the language. The tests draw every example in it |
-| `docs/brand` | the logo and the banner. `banner.gif` is drawn by platelet alone, all 60 frames from one file: `platelet gif docs/brand/banner.platelet --zoom 2` |
+| `docs/brand` | the logo and the banner. `banner.gif` is drawn by platelet alone, all 64 frames from one file: `platelet gif docs/brand/banner.platelet --zoom 2` |
 
 `styles` and `kits` are built into the program. A file with the same name beside your asset wins.
 

@@ -1,12 +1,15 @@
-# The banner of platelet: a cell that falls apart into pixels and closes again, while light runs over the name.
+# The banner of platelet. A platelet at rest is a smooth oval. When it wakes up it puts out arms, and here
+# the arms and half of the body then turn into pixels, come back, and it goes to rest again.
 # See it with: platelet gif docs/brand/banner.platelet --zoom 2
 style ink
 shadow no
 floats
 views 1
-pose heal frames=60 fps=15
+# More room above and below, for the wide picture that GitHub shows in links: --set room=40
+param room = 0
+pose heal frames=64 fps=12
 
-paint wet = plain color=red base=.55 span=4.6 rough=0
+paint wet = plain color=red base=.75 span=4.4 rough=0
 paint dry = plain color=bone base=.8 span=4 rough=0
 paint name = glow color=red base=3 span=0 rough=0
 paint shine = glow color=red base=4 span=0 rough=0
@@ -46,74 +49,96 @@ def words(list, left, top) {
   }
 }
 
-# --- The cell ---
-let s = .115
-let R = 1.15
-# Half the thickness at a distance from the middle: thin in the middle, thick near the rim.
-def half(r) = r >= R ? 0 : .33 * sqrt(max(0, 1 - (r / R) * (r / R))) * (.25 + 1.9 * (r / R) * (r / R))
-# How far it has come apart, from 0 to 1 and back, with a rest at both ends.
-let apart = smooth(clamp((.5 - .5 * cos(t * 360)) * 1.3 - .15, 0, 1))
+# --- The platelet ---
+# The clock: awake with arms, into pixels, whole again, at rest, awake.
+let apart = smooth(clamp((t - .16) / .2, 0, 1)) * (1 - smooth(clamp((t - .46) / .18, 0, 1)))
+let awake = 1 - smooth(clamp((t - .68) / .09, 0, 1)) * (1 - smooth(clamp((t - .87) / .11, 0, 1)))
+
+let s = .088
+let B = .56
+# The arms: angle, how far the tip reaches, how much it bends, how wide it begins. g grows them from 0 to 1.
+let arms = [(6, 1.28, 6, .27), (44, .98, -9, .2), (80, 1.2, 7, .25), (121, 1.02, 8, .22), (158, 1.3, -6, .27), (200, .95, 9, .19), (236, 1.22, -7, .25), (281, 1.05, 6, .22), (322, 1.25, -8, .25)]
+def tip(k, g) = mix(.5, arms[k].y, g)
+def along(k, r, g) = clamp((r - .3) / (tip(k, g) - .3), 0, 1)
+def angle(k, u) = arms[k].x + arms[k].z * u * u + 3 * u * wave(t + k * .37)
+def wide(k, u, g) = arms[k].w * (.13 + .87 * (1 - u) * (1 - u) * (1 - .4 * u)) * mix(.3, 1, g)
+def spot(k, u, g) = (mix(.3, tip(k, g), u) * cos(angle(k, u)), mix(.3, tip(k, g), u) * sin(angle(k, u)), 0)
+# Half the thickness at a place, 0 outside: of the body, of one arm, and of everything.
+def hill(x, y) = .3 * sqrt(max(0, 1 - (x * x + y * y) / (B * B)))
+def beside(x, y, a) = x * cos(a) + y * sin(a) < 0 ? 9 : abs(cos(a) * y - sin(a) * x)
+def arm(k, x, y, r) = r > tip(k, 1) || r < .3 ? 0 : max(0, wide(k, along(k, r, 1), 1) + .025 - beside(x, y, angle(k, along(k, r, 1))))
+def three(k, x, y, r) = max(max(arm(k, x, y, r), arm(k + 1, x, y, r)), arm(k + 2, x, y, r))
+def thick(x, y, r) = max(hill(x, y), max(max(three(0, x, y, r), three(3, x, y, r)), three(6, x, y, r)))
 # Where the smooth part ends in each row. It eats its way to the left.
-def edge(i) = mix(-12, .6 + 2.6 * noise(i * .37) + i * .3, apart)
+def edge(i) = mix(-16, -.8 + 3.2 * noise(i * .33) + i * .25, apart)
 
-# Its outline from the middle of the lower side around the rim to the middle of the upper side.
-let around = [(0, -0.083), (0.139, -0.091), (0.275, -0.115), (0.408, -0.151), (0.534, -0.193), (0.653, -0.234), (0.763, -0.268), (0.861, -0.288), (0.946, -0.288), (1.018, -0.267), (1.075, -0.224), (1.117, -0.161), (1.142, -0.084), (1.15, 0), (1.142, 0.084), (1.117, 0.161), (1.075, 0.224), (1.018, 0.267), (0.946, 0.288), (0.861, 0.288), (0.763, 0.268), (0.653, 0.234), (0.534, 0.193), (0.408, 0.151), (0.275, 0.115), (0.139, 0.091), (0, 0.083)]
-def whole(paint) { lathe path=around paint=paint }
-
+def whole(paint, g) {
+  # At rest it is a flat oval. The arms take what they need from it.
+  ball at=(0, 0, 0) r=(mix(.66, B, g), mix(.82, B, g), mix(.36, .3, g)) paint=paint
+  ball at=(-.16, .12, .13) r=(.3, .26, .19) blend=.14 paint=paint
+  ball at=(.2, -.12, .12) r=(.2, .24, .17) blend=.12 paint=paint
+  ball at=(.1, .26, .14) r=(.15, .14, .13) blend=.1 paint=paint
+  if g > .01 {
+    for k in 0..len(arms) {
+      tube path=[spot(k, 0, g), spot(k, .25, g), spot(k, .5, g), spot(k, .75, g), spot(k, 1, g)] r=[wide(k, 0, g), wide(k, .25, g), wide(k, .5, g), wide(k, .75, g), wide(k, 1, g)] blend=.16 paint=paint
+    }
+  }
+}
 def cell() {
   part body {
-    whole wet
-    for i in -11..11 { cut box at=(i * s, floor(edge(i)) * s - 2, 0) size=(s * 1.12, 4, 2) }
+    whole paint=wet g=awake
+    if apart > 0 { for i in -16..17 { cut box at=(i * s, floor(edge(i)) * s - 2, 0) size=(s * 1.12, 4, 2) } }
   }
-  part pixels {
-    for i in -11..11 {
-      for m in -11..floor(edge(i)) {
-        let y = (m + .5) * s
-        let r = sqrt(i * s * i * s + y * y)
-        if half(r) > .03 {
-          let far = clamp((edge(i) - m - 1) / 12, 0, 1)
-          let away = far * far * (.35 + 1.0 * rand(i * 31 + m))
-          box at=(i * s * (1 + far * .14), y - away * .64, (rand(i * 7 + m * 13) - .4) * far * .7) size=(s * .9, s * .9, mix(half(r) * 2, s * .9, min(1, far * 1.6))) paint=wet
+  if apart > 0 {
+    part pixels {
+      for i in -16..17 {
+        for m in -16..floor(edge(i)) {
+          let y = (m + .5) * s
+          let h = thick(i * s, y, sqrt(i * s * i * s + y * y))
+          if h > .02 {
+            let far = clamp((edge(i) - m - 1) / 16, 0, 1)
+            let away = far * far * (.35 + 1.0 * rand(i * 31 + m))
+            box at=(i * s * (1 + far * .12), y - away * .62, (rand(i * 7 + m * 13) - .4) * far * .7) size=(s * .9, s * .9, mix(max(h * 2, s * .5), s * .9, min(1, far * 1.6))) paint=wet
+          }
         }
       }
     }
   }
 }
 
-# A small cell that tumbles. Half a turn looks the same as none, so the loop closes.
-def drifter(x, y, big, tip, roll, way=1, paint=dry) {
+# Others at rest float by. Half a turn looks the same as none, so the loop closes.
+def drifter(x, y, big, tip, roll, way=1) {
   place at=(-4, (320 - x) / 100, (120 - y) / 100 + .03 * wave(t + x / 97)) scale=big {
-    place turn=(0, tip, roll) { place turn=(way * t * 180, 0, 0) { whole paint } }
+    place turn=(0, tip, roll) { place turn=(way * t * 180, 0, 0) { ball at=(0, 0, 0) r=(1, .8, .42) paint=dry } }
   }
 }
 
 place turn=(0, -30, 45) {
   layer sky {
     for i in 0..70 {
-      if rand(i + 5) > .25 || wave(t + rand(i)) > -.3 { flat x=floor(rand(i * 3 + 1) * 638) y=floor(rand(i * 5 + 2) * 238) w=1 h=1 near=(-8) paint=(rand(i * 7) > .7 ? star : dust) }
+      if rand(i + 5) > .25 || wave(t + rand(i)) > -.3 { flat x=floor(rand(i * 3 + 1) * 638) y=(floor(rand(i * 5 + 2) * (238 + 2 * room)) - room) w=1 h=1 near=(-8) paint=(rand(i * 7) > .7 ? star : dust) }
     }
     # These four hold the frame open.
-    for x in [0, 639] { for y in [0, 239] { flat x=x y=y w=1 h=1 near=(-8) paint=dust } }
+    for x in [0, 639] { for y in [-room, 239 + room] { flat x=x y=y w=1 h=1 near=(-8) paint=dust } }
   }
-  part far1 { drifter 334 28 .19 20 30 }
-  part far2 { drifter 600 42 .33 (-20) 40 way=(-1) }
-  part far3 { drifter 342 206 .13 60 10 way=(-1) }
-  part far4 { drifter 596 204 .25 10 (-40) }
-  part far5 { drifter 388 222 .09 40 0 way=1 paint=wet }
-  place at=(0, (320 - 462) / 100, 0) turn=(0, 70, 0) { cell }
+  part far1 { drifter 336 32 .2 20 30 }
+  part far2 { drifter 602 42 .32 (-20) 40 way=(-1) }
+  part far3 { drifter 350 208 .15 60 10 way=(-1) }
+  part far4 { drifter 602 206 .24 10 (-40) }
+  place at=(0, (320 - 470) / 100, 0) turn=(0, 70, 0) scale=.9 { cell }
   layer letters {
     name_of name 2
     words small 33 156
   }
-  # Two bands of light run over the name while the cell is whole.
-  if t < .32 {
+  # Two bands of light run over the name while the platelet is whole.
+  if t < .24 {
     layer wide {
       name_of shine 2.03
-      keep box at=(2.1, (320 - mix(-20, 350, t / .32)) / 100, .15) size=(1, .18, 3) turn=(-24, 0, 0)
+      keep box at=(2.1, (320 - mix(-20, 350, t / .24)) / 100, .15) size=(1, .18, 3) turn=(-24, 0, 0)
     }
     layer thin {
       name_of shine 2.03
-      keep box at=(2.1, (320 - mix(-44, 326, t / .32)) / 100, .15) size=(1, .05, 3) turn=(-24, 0, 0)
+      keep box at=(2.1, (320 - mix(-44, 326, t / .24)) / 100, .15) size=(1, .05, 3) turn=(-24, 0, 0)
     }
   }
 }
