@@ -27,18 +27,20 @@ It has no dependencies, needs no graphics card, and is a single file of about 2 
 
 ## Install
 
-With [Blood](https://blood-lang.org) 0.0.22 and clang:
+```
+curl -fsSL https://raw.githubusercontent.com/corasan/platelet/main/install.sh | sh
+```
 
-```
-curl -fsSL https://blood-lang.org/install.sh -o install.sh && sh install.sh --version 0.0.22
-./tools/build.sh                     writes build/platelet
-```
+This puts one file into `~/.local/bin`, for Linux (Intel, AMD and ARM) and for Macs with an Apple chip and macOS 15 or later.
+It checks the download against its checksum first. Run it again to update. On Windows, use it inside WSL. You can also take a
+file from the [releases](https://github.com/corasan/platelet/releases) by hand.
 
 Agents can use it in two ways:
 
-- **As a command.** Put `build/platelet` on the path and `skills/platelet` into the `.claude/skills` folder of the game.
+- **As a command.** Save the instructions for the agent into your game:
+  `mkdir -p .claude/skills/platelet && platelet guide skill > .claude/skills/platelet/SKILL.md`
 - **As an MCP server.** The pictures then come back inside the answer, and one call writes the file and shows it:
-  `{"mcpServers": {"platelet": {"command": "/path/to/platelet", "args": ["mcp"]}}}`
+  `{"mcpServers": {"platelet": {"command": "platelet", "args": ["mcp"]}}}`
 
 ## How long an agent waits
 
@@ -117,13 +119,19 @@ the names and places of things. So a picture can be compared with the last one, 
 
 `styles` and `kits` are built into the program. A file with the same name beside your asset wins.
 
-## Work on it
+## Build it yourself
+
+You need clang and [Blood](https://blood-lang.org) 0.0.22:
 
 ```
-./tools/build.sh
+curl -fsSL https://blood-lang.org/install.sh -o install-blood.sh && sh install-blood.sh --version 0.0.22
+./tools/build.sh                     writes build/platelet
 blood test
 ./build/platelet check examples/*.platelet
 ```
+
+GitHub builds and tests every push. A release is a tag with the version from `package.blood`:
+`git tag v0.1.0 && git push origin v0.1.0`
 
 ## License
 
