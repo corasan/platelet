@@ -1008,6 +1008,13 @@ fn Make.style_command(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
             if m.scene.style.ramp_named(name) is .Some(r) { m.scene.style.ramps[r.to_u64()].colors = move colors }
             else { m.scene.style.ramps.push(Ramp { name: move name, colors: move colors }) }
         }
+        "palette" => {
+            for i in 1..n.kids.len() {
+                let v = m.eval(c, n.kids[i])?
+                let .Color(hex) = v else { fail oops(c, at, "a palette is a row of colors like #1b1f30 #e2d5ab") }
+                m.scene.style.palette.push(hex)
+            }
+        }
         "expect" => {
             let a = m.args(c, at)?
             if a.take("height") is .Some(.Vec(p)) { m.scene.tall = .Some(Hope { low: p.x.to_f32(), high: p.y.to_f32() }) }

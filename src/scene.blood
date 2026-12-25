@@ -132,6 +132,8 @@ pub struct Style {
     turn: f32 = 45.0,
     sun: V3 = V3 { x: -0.5, y: 0.42, z: 0.62 },
     ramps: Vec<Ramp>,
+    /// When it has colors, no other color may be used.
+    palette: Vec<u32>,
     finish: Finish = .Soft,
     dither: f32 = 0.35,
     ground: u32 = 0,
@@ -180,7 +182,7 @@ pub fn dir_index(name: str) -> Option<u32> {
 pub fn Scene.new() -> Scene {
     Scene {
         prims: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [],
-        style: Style { ramps: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
+        style: Style { ramps: [], palette: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
     }
 }
 

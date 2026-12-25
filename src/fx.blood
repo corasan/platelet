@@ -1,0 +1,187 @@
+/// Fire, smoke, sparks and other things without a solid shape. Every one of them is a function of
+/// the time from 0 to 1, so that a loop always closes.
+namespace sprig
+
+@inline
+fn frac(x: f32) -> f32 { x - x.floor() }
+
+/// Random number k of particle i.
+@inline
+fn Fx.luck(f: Fx, i: u32, k: u32) -> f32 { unit_of(stir(stir(stir(2166136261, f.seed), i), k)) }
+
+/// Paints one pixel of an effect, if nothing stands in front of it.
+fn Frame.spark(mut f: Frame, x: i32, y: i32, depth: f32, ramp: u32, step: f32, part: u32, glow: bool) {
+    if x < 0 || y < 0 || x >= f.w.to_i32() || y >= f.h.to_i32() { return }
+    let i = (y * f.w.to_i32() + x).to_u64()
+    if depth <= f.px[i].depth { return }
+    let old = f.px[i]
+    if old.flags & SPARK != 0 && old.flags & GLOW != 0 && old.tone > step { return }
+    f.px[i] = Px { tone: step, ramp, part, solid: NONE, flags: HIT | HAND | SPARK | (if glow { GLOW } else { 0 }), depth: old.depth, ..old }
+}
+
+pub fn Scene.effects(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
+    for e in s.fx {
+        if layer != NONE && e.layer != layer { continue }
+        let cx = f.ax.to_f32() + e.spot.t.dot(cam.right) * cam.scale
+        let cy = f.ay.to_f32() - e.spot.t.dot(cam.up) * cam.scale
+        let depth = e.spot.t.dot(cam.toward) + e.size.x * 0.5 * e.spot.s
+        let k = cam.scale * e.spot.s
+        let wide = e.size.x * k
+        let tall = e.size.y * k * cam.up.z.max(0.3)
+        let t = frac(e.age)
+        match e.kind {
+            .Fire | .Smoke | .Burst => e.cloud(mut f, cx, cy, wide, tall, depth, t),
+            .Sparks | .Magic => e.dots(mut f, cx, cy, wide, tall, depth, t),
+            .Splash => e.splash(mut f, cx, cy, wide, tall, depth, e.age.max(0.0).min(1.0), cam),
+            .Slash => e.slash(mut f, cam, e.age.max(0.0).min(1.0)),
+        }
+    }
+}
+
+/// Soft balls that melt together. How many of them lie on a pixel gives its color.
+fn Fx.cloud(e: Fx, mut f: Frame, cx: f32, cy: f32, wide: f32, tall: f32, depth: f32, t: f32) {
+    let balls: Vec<(V3, f32)> = []         // place, size and heat
+    for i in 0..e.count {
+        let r1 = e.luck(i, 1)
+        let r2 = e.luck(i, 2)
+        let r3 = e.luck(i, 3)
+        match e.kind {
+            .Fire => {
+                let u = frac(t + i.to_f32() / e.count.to_f32())
+                // Narrow at the top and round at the foot.
+                let x = (r1 - 0.5) * wide * 0.72 * (1.0 - u * 0.75) * e.spread + sind(((u + r2) * 360.0).to_f64()).to_f32() * wide * 0.07
+                let y = 0.0 - u * tall * (0.55 + 0.45 * r3 * (1.0 - (r1 - 0.5).abs()))
+                balls.push((v3(cx + x, cy + y - wide * 0.12, wide * 0.25 * (1.0 - u).sqrt() * (0.75 + 0.5 * r2) + 0.6), 1.0 - u * 0.75))
+            }
+            .Smoke => {
+                let u = frac(t + i.to_f32() / e.count.to_f32())
+                let x = (r1 - 0.5) * wide * (0.25 + u * 0.6) * e.spread + sind(((u + r2) * 360.0).to_f64()).to_f32() * wide * 0.10 * u
+                let grow = wide * (0.13 + 0.20 * u) * (0.8 + 0.4 * r3)
+                balls.push((v3(cx + x, cy - u * tall, grow * clampf((1.0 - u) * 3.0, 0.0, 1.0).sqrt() * clampf(u * 8.0, 0.0, 1.0)), 1.0 - u))
+            }
+            _ => {
+                let out = 1.0 - (1.0 - t) * (1.0 - t)
+                let a = r1 * 360.0
+                let far = r2.sqrt() * out * wide * 0.5 * e.spread
+                let x = cosd(a.to_f64()).to_f32() * far
+                let y = sind(a.to_f64()).to_f32() * far * 0.72 - tall * 0.25 * out
+                balls.push((v3(cx + x, cy + y, wide * (0.10 + 0.17 * out) * (0.6 + 0.6 * r3) * clampf((1.0 - t) * 1.8, 0.0, 1.0)), 1.0 - t * (0.7 + 0.5 * r3)))
+            }
+        }
+    }
+    let y = 0
+    while y < f.h.to_i32() {
+        let x = 0
+        while x < f.w.to_i32() {
+            let sum: f32 = 0.0
+            let heat: f32 = 0.0
+            let slope: f32 = 0.0
+            for b in balls {
+                let (p, h) = b
+                let dx = x.to_f32() + 0.5 - p.x
+                let dy = y.to_f32() + 0.5 - p.y
+                let q = (dx * dx + dy * dy) / (p.z * p.z).max(0.01)
+                if q < 1.0 {
+                    let g = (1.0 - q) * (1.0 - q)
+                    sum += g
+                    heat += g * h
+                    slope += g * (0.0 - dx - dy) / p.z.max(0.5)
+                }
+            }
+            if sum > 0.20 {
+                let warm = heat / sum
+                let step = match e.kind {
+                    .Fire => clampf((sum.min(1.8) / 1.8 * 3.4 + warm * 2.4 - 0.6).floor(), 0.0, 5.0),
+                    .Smoke => clampf((2.2 + slope / sum * 1.6 + warm * 0.8).round(), 1.0, 5.0),
+                    _ => clampf((sum.min(1.5) * 1.3 + warm * 4.6 - 1.2).round(), 0.0, 5.0),
+                }
+                // Smoke gets holes as it thins out, and never half see-through pixels.
+                let hole = e.kind == .Smoke && sum < 0.34 && (x + y) % 2 == 0
+                if !hole { f.spark(x, y, depth, e.ramp, step, e.part, e.kind != .Smoke) }
+            }
+            x += 1
+        }
+        y += 1
+    }
+}
+
+fn Fx.dots(e: Fx, mut f: Frame, cx: f32, cy: f32, wide: f32, tall: f32, depth: f32, t: f32) {
+    for i in 0..e.count {
+        let r1 = e.luck(i, 1)
+        let r2 = e.luck(i, 2)
+        let r3 = e.luck(i, 3)
+        let u = frac(t + r3)
+        if e.kind == .Sparks {
+            let x = (r1 - 0.5) * wide * e.spread * (0.3 + u)
+            let y = tall * (u * (1.3 + r2 * 0.9) - u * u * (0.7 + r2 * 0.5))
+            let step = 5.0 - (u * 4.5).floor()
+            let xi = (cx + x).floor().to_i32()
+            let yi = (cy - y).floor().to_i32()
+            f.spark(xi, yi, depth, e.ramp, step, e.part, true)
+            if u < 0.4 { f.spark(xi, yi + 1, depth, e.ramp, step - 1.0, e.part, true) }
+        } else {
+            let a = ((r1 + t) * 360.0).to_f64()
+            let far = wide * 0.5 * (0.35 + 0.65 * r2) * e.spread * (1.0 - u * 0.4)
+            let xi = (cx + cosd(a).to_f32() * far).floor().to_i32()
+            let yi = (cy + sind(a).to_f32() * far * 0.5 - u * tall).floor().to_i32()
+            let near = depth + sind(a).to_f32() * e.size.x * 0.5
+            let step = 5.0 - ((u - 0.35).abs() * 5.0).floor()
+            f.spark(xi, yi, near, e.ramp, step, e.part, true)
+            if i % 4 == 0 && u > 0.2 && u < 0.6 {
+                for by in SIDES {
+                    let (dx, dy) = by
+                    f.spark(xi + dx, yi + dy, near, e.ramp, step - 1.5, e.part, true)
+                }
+            }
+        }
+    }
+}
+
+fn Fx.splash(e: Fx, mut f: Frame, cx: f32, cy: f32, wide: f32, tall: f32, depth: f32, t: f32, cam: Camera) {
+    let flat = cam.toward.z.max(0.25)
+    // The ring on the water, broken into arcs as it fades.
+    let r = wide * 0.5 * (0.25 + 0.75 * t.sqrt())
+    let many = (r * 6.3).max(12.0).to_u32()
+    for i in 0..many {
+        let a = i.to_f64() / many.to_f64() * 360.0
+        if e.luck(i * 7 / many, 9) < t * 0.8 { continue }
+        let x = (cx + cosd(a).to_f32() * r).floor().to_i32()
+        let y = (cy + sind(a).to_f32() * r * flat).floor().to_i32()
+        f.spark(x, y, depth, e.ramp, 5.0 - (t * 3.0).floor(), e.part, false)
+    }
+    for i in 0..e.count {
+        let a = (e.luck(i, 1) * 360.0).to_f64()
+        let out = wide * 0.42 * e.luck(i, 2).sqrt() * e.spread
+        let up = tall * (0.5 + 0.5 * e.luck(i, 3)) * 4.0 * t * (1.0 - t)
+        if t > 0.92 { continue }
+        let xi = (cx + cosd(a).to_f32() * out * t).floor().to_i32()
+        let yi = (cy + sind(a).to_f32() * out * t * flat - up).floor().to_i32()
+        f.spark(xi, yi, depth, e.ramp, 5.0 - (e.luck(i, 4) * 2.0).floor(), e.part, false)
+        if t < 0.6 { f.spark(xi, yi + 1, depth, e.ramp, 3.0, e.part, false) }
+    }
+}
+
+/// The trail of a blade. It lies in the xy plane of its spot, begins at +x and turns toward +y.
+fn Fx.slash(e: Fx, mut f: Frame, cam: Camera, t: f32) {
+    let sweep: f32 = 200.0 * e.spread
+    let head = clampf(t * 1.6, 0.0, 1.0)
+    let tail = clampf(t * 1.6 - 0.62, 0.0, 1.0)
+    if tail >= head { return }
+    let r = e.size.x * 0.5
+    let rows = (r * 0.30 * cam.scale * 2.0).max(2.0).to_u32()
+    let many = (r * cam.scale * 8.0).to_u32()
+    for i in 0..many {
+        let u = i.to_f32() / many.to_f32()
+        let a = ((tail + (head - tail) * u - 0.5) * sweep).to_f64()
+        let thick = r * 0.30 * u * (1.0 - (u - 0.85).max(0.0) * 4.0)
+        for j in 0..rows {
+            let v = j.to_f32() / rows.to_f32()
+            let far = r - thick * v
+            let p = e.spot.put(v3(cosd(a).to_f32() * far, sind(a).to_f32() * far, 0.0))
+            let x = (f.ax.to_f32() + p.dot(cam.right) * cam.scale).floor().to_i32()
+            let y = (f.ay.to_f32() - p.dot(cam.up) * cam.scale).floor().to_i32()
+            let step = clampf((1.8 + u * 3.6 - v * 1.6).round(), 0.0, 5.0)
+            f.spark(x, y, p.dot(cam.toward), e.ramp, step, e.part, true)
+        }
+    }
+}

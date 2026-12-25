@@ -1,5 +1,14 @@
 namespace sprig
 
-pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
-    std.sys.Stdio.write_out(near_word("widht", ["width", "x"]))?
+pub fn main() needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } fails { std.sys.IoError } {
+    let args = std.os.args()
+    let l = load(args[0]) catch { e => { std.sys.Stdio.write_out("${e.file}:${e.line}: ${e.msg}\n")?; return } }
+    let from = std.perf.now_ns()
+    let s = build(l.code, Ask { sets: [] }) catch { e => { std.sys.Stdio.write_out("${e.file}:${e.line}: ${e.msg}\n")?; return } }
+    let shot = s.shoot(NONE)
+    std.sys.Stdio.write_out("${shot.frame.w}x${shot.frame.h} ${s.solids.len()} bodies ${(std.perf.now_ns() - from) / 1000} us\n")?
+    let bytes: Vec<u8> = []
+    for c in shot.argb { bytes.push((c >> 16 & 255).to_u8()); bytes.push((c >> 8 & 255).to_u8()); bytes.push((c & 255).to_u8()); bytes.push((c >> 24 & 255).to_u8()) }
+    let png = image.png_encode(image.Image { w: shot.frame.w, h: shot.frame.h, pixels: move bytes }) catch { _ => return }
+    std.sys.Fs.write("/tmp/a.png", png)?
 }

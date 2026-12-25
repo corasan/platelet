@@ -1,0 +1,96 @@
+/// Finds the files that a file needs. `style x` and `use x` look beside the file, then beside
+/// where the command runs, then in the ones that came with the program.
+namespace sprig
+
+pub struct Loaded { code: Code, names: Vec<str>, texts: Vec<str> }
+
+fn folder_of(path: str) -> str {
+    let b: [u8] = path
+    let i = b.len()
+    while i > 0 {
+        i -= 1
+        if b[i] == '/' { return path[0..i + 1].clone() }
+    }
+    ""
+}
+
+/// The name of a file without its folder and its ending.
+pub fn base_name(path: str) -> str {
+    let from = folder_of(path).len()
+    let name = path[from..path.len()].clone()
+    if name.ends_with(".sprig") { name[0..name.len() - 6].clone() } else { name }
+}
+
+pub fn read_text(path: str) -> Option<str> needs { std.sys.Fs } {
+    let bytes = std.sys.Fs.read(path) catch { _ => return .None }
+    match try std.bytes.to_str(bytes) { .Ok(s) => .Some(s), .Err(_) => .None }
+}
+
+pub fn built_text(name: str) -> Option<str> {
+    for b in built_in() { if b.name == name { return .Some(b.text.clone()) } }
+    .None
+}
+
+fn find_file(folder: str, kind: str, name: str) -> Option<(str, str)> needs { std.sys.Fs } {
+    let kinds = if kind == "style" { "styles" } else { "kits" }
+    for place in ["$folder$name", "$folder$name.sprig", "${folder}$kinds/$name.sprig", "$name.sprig", "$kinds/$name.sprig"] {
+        if place.ends_with(".sprig") {
+            if read_text(place) is .Some(t) { return .Some((place.clone(), t)) }
+        }
+    }
+    if built_text("$kinds/$name") is .Some(t) { return .Some(("$kinds/$name", t)) }
+    .None
+}
+
+fn Loaded.pull(mut l: Loaded, path: str, text: str) needs { std.sys.Fs } fails { Oops } {
+    for n in l.names { if n == path { return } }
+    l.names.push(path.clone())
+    let line_no: u32 = 0
+    for line in text.split("\n") {
+        line_no += 1
+        let t = line.trim().clone()
+        let kind = if t.starts_with("style ") { "style" } else if t.starts_with("use ") { "use" } else { continue }
+        let rest = words_of(t)
+        for word in rest[1..rest.len()] {
+            let name = word.trim().clone()
+            if name.is_empty() { continue }
+            if name.starts_with("#") { break }
+            let .Some(got) = find_file(folder_of(path), kind, name) else {
+                let known: Vec<str> = []
+                let start = if kind == "style" { "styles/" } else { "kits/" }
+                for b in built_in() { if b.name.starts_with(start) { known.push(b.name[start.len()..b.name.len()].clone()) } }
+                fail Oops { file: path.clone(), line: line_no, msg: "I can't find the $kind '$name'${near_word(name, known)}. Built in: ${std.text.join(known, " ")}" }
+            }
+            let (place, body) = got
+            l.pull(place, body)?
+        }
+    }
+    l.code = std.mem.replace(mut l.code, Code.new()).read(path, text)?
+    l.texts.push(text.clone())
+}
+
+/// Reads a file with everything it needs in front of it.
+pub fn load(path: str) -> Loaded needs { std.sys.Fs } fails { Oops } {
+    let .Some(text) = read_text(path) else { fail Oops { file: path.clone(), line: 0, msg: "I can't read this file" } }
+    load_text(path, text)?
+}
+
+pub fn load_text(path: str, text: str) -> Loaded needs { std.sys.Fs } fails { Oops } {
+    let l = Loaded { code: Code.new(), names: [], texts: [] }
+    l.pull(path, text)?
+    l
+}
+
+/// The words of a line, each one a string of its own.
+pub fn words_of(line: str) -> Vec<str> {
+    let b: [u8] = line
+    let out: Vec<str> = []
+    let i: u64 = 0
+    while i < b.len() {
+        while i < b.len() && (b[i] == ' ' || b[i] == '\t' || b[i] == '\r') { i += 1 }
+        let from = i
+        while i < b.len() && b[i] != ' ' && b[i] != '\t' && b[i] != '\r' { i += 1 }
+        if i > from { out.push(line[from..i].clone()) }
+    }
+    out
+}

@@ -1,0 +1,71 @@
+# A soft photo made into pixels: 24 pixels for a metre, a camera 35 degrees up, hard
+# sunlight, a dark rim around everything and a fixed palette of 256 colors. One unit is one metre.
+# Colors here are the plain colors of things. The sun and the sky are added later.
+name sunlit
+scale 24
+camera tilt=35 turn=45
+sun (.55, -.5, .72)
+person 1.8
+tile (33.94, 19.47, 19.66)
+max_height 16
+fps 10
+finish relight
+
+ramp ink #070605 #0a0908 #0d0b0a #110e0c #15120f #191512
+ramp oak #20150d #3d2a1c #5e4630 #7a5d3f #8a6a48 #a98a62
+ramp wood #2a2019 #46382b #625140 #7c6852 #927d64 #ad987c
+ramp shingle #2b2a29 #444240 #5d5a55 #75716a #8d8880 #a9a398
+ramp stone #37322b #56504a #6f685c #857d70 #9a9182 #b5a992
+ramp plaster #7d6a4e #a08a66 #c4ad82 #d2bd92 #d9c7a0 #e6d8b6
+ramp tile #4a2a1e #71402c #8a4a31 #9c5537 #a76444 #bd8160
+ramp thatch #4d3c20 #73592f #947540 #b09052 #c6a868 #dcc48a
+ramp moss #2b3318 #3b4520 #4f5a2c #626e36 #788444 #929c58
+ramp leaf #1c2c14 #2b411c #3d5826 #527033 #6b8a42 #8ba458
+ramp grass #35461d #465b26 #587030 #6b843a #809848 #98ac5c
+ramp dirt #2a2119 #46382a #63503c #7d674e #968063 #b09a7c
+ramp iron #17181a #2a2c2f #42454a #5d6167 #7c8188 #a4a9ae
+ramp gold #3f2a0e #6d4a18 #9a6c26 #c4923a #dfb55c #f3da94
+ramp sack #5a4a33 #7b6748 #9a845f #b59d76 #cbb58d #decba8
+ramp red #3a1212 #611c1a #8a2824 #ab3a30 #c45644 #d98468
+ramp blue #141f38 #203256 #2d4776 #3e6096 #5b80b2 #86a6cc
+ramp cream #8a7d66 #ab9c80 #c9b999 #dccdae #ebdec2 #f7eedb
+ramp skin #5a3626 #85543b #ad7655 #c99372 #ddb08e #efcbad
+ramp hair #1c120c #33211a #4e3425 #6a4a34 #876248 #a78264
+ramp window #10181c #1c292d #26343a #3a4d54 #51666b #7b9296
+ramp lamp #6a3010 #a3541a #d98a2c #f5bb4e #ffdf8a #fff4cc
+ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
+ramp smoke #3c3a3c #575456 #747072 #918c8c #aea9a6 #ccc7c1
+ramp water #1c3a44 #285360 #386e7c #528a96 #7aaab2 #b2d0d2
+
+ground grass step=2.4
+
+paint timber = wood color=oak base=1.6 rough=.7
+paint boards = planks color=wood base=1.9 size=(.26, 2.6, .26)
+paint darkboards = planks color=oak base=1.2 size=(.26, 2.6, .26)
+paint slats = shingles color=shingle base=2.4 size=(.24, .34, .24)
+paint tiles = shingles color=tile base=2.4 size=(.24, .30, .24)
+paint straw = thatch color=thatch base=2.6
+paint rubble = stone color=stone base=2.4 size=(.42, .28, .42)
+paint lime = plaster color=plaster base=3
+paint pane = glass color=window base=1.8 size=(.16, .16, .16)
+paint iron = metal color=iron base=2
+paint foliage = plain color=leaf base=2 span=2
+paint needles = plain color=leaf base=1 span=2
+paint bark = wood color=oak base=1.4 rough=.8
+
+palette #adc2af #cbbe96 #b9c0c7 #e2bf3e #c9c1b2 #d3c77d #d6c69c #d2cbb4 #cbced1 #e3d388 #e6d645 #dfd3aa #e2e9f4 #eef3fa #fcf7e8 #fafcff
+palette #bfa95a #b1a99b #a9b62e #d0a264 #bbaf92 #9ab7ad #c0af7d #abb2bc #d8ab31 #ceac85 #bab5ac #d0abac #c0ba6a #c5b89c #bcc431 #d5b87a
+palette #9e9c7e #ae986a #ad997e #d48c4a #c09570 #9baa22 #ba9b5d #c3992d #97ac50 #a9a090 #85aaa8 #97a99a #aaaa47 #aba877 #9fa5b0 #baa37c
+palette #8f963d #a58783 #94935c #90947a #919b1d #a58f6d #b18e2e #aa9058 #b9895c #7b9d9b #87a149 #9e9488 #8aa421 #9f9e3d #999f66 #969aa3
+palette #749219 #8c827c #808c5b #858f17 #6a8f97 #a77f61 #9c8834 #988861 #7c963e #948a76 #a78551 #809a1d #8a8e8c #838ea7 #bc8123 #c57947
+palette #aa6766 #7c7e77 #7d8437 #cf4e2d #917967 #7b871a #5681b7 #917f3b #777f9b #a67824 #b46e3f #6f8e3b #8a8265 #9b7e55 #7e848a #868b36
+palette #697c32 #866e5f #608119 #966c21 #ac5d2e #7c7b2f #877451 #79757d #7d7866 #728122 #9b6d4b #7b7e51 #637f8e #5b8950 #688918 #957649
+palette #86641f #9a5621 #4d7842 #657416 #a54381 #6f722a #587b1c #776d5a #70714c #6e6e6e #936248 #876a44 #807131 #617193 #597a70 #6d7b11
+palette #576a0e #5c6749 #496f20 #5a666a #6b6458 #706627 #636c14 #974e33 #45669a #845c3c #567313 #766546 #61702d #7d6057 #69677a #bc2c2a
+palette #6c511c #7e3f55 #5a5a34 #615845 #4a642a #8a4522 #4b650f #615f1e #5f5a5a #7f5120 #78543b #585d74 #6d5d39 #6e5b4b #7b5a1b #5c6727
+palette #66451c #534f38 #783b1e #57511e #48571c #57514c #2a5192 #405e11 #644f35 #425377 #405c4a #4c5661 #6a4d44 #74492c #525b17 #99231f
+palette #424254 #334b39 #344e0f #573e2e #434a19 #69351d #4c452e #31466d #564517 #633265 #4d4841 #445118 #3b4d5c #5e4635 #395611 #4f4a54
+palette #3c3b2e #393948 #48372b #5d2a13 #443738 #3a3f1a #2b4610 #483c19 #553526 #2f4155 #3a4615 #473f31 #4a3e40 #583b14 #7a1814 #3c4446
+palette #22370a #2a3145 #600e13 #3f3112 #3a3127 #4a2b1b #383236 #2f391c #253e0f #483221 #542831 #4d320d #333e0b #1a3570 #303c3d #293959
+palette #460c0c #26260f #1f2727 #371f0d #242637 #1e2e0a #30261f #332c11 #442025 #2c2e23 #322a30 #1e2b4f #3d291a #4c200e #2c330e #263133
+palette #030002 #080605 #100910 #0c1103 #120f0d #121421 #1f100e #111b07 #1c1a19 #2e130f #211c0b #1c1e2b #121c43 #182608 #291f1a #371a1f

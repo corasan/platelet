@@ -1,0 +1,25 @@
+# A quiet start for a new game. Copy it, or learn one from pictures: sprig learn mygame *.png
+name plain
+scale 32
+camera tilt=30 turn=45
+sun (-.5, .42, .62)
+person 1
+tile (45.25, 22.63, 27.7)
+fps 10
+finish soft
+dither .2
+
+ramp ink #0b0a12
+ramp grey #22242e #3f4350 #636876 #8b909c #b5b9c0 #e4e5e4
+ramp brown #20130f #452a1f #704631 #996644 #c08e5f #e5c08e
+ramp red #2f1228 #601d35 #9a2f38 #cd4f38 #ea8547 #f8bd78
+ramp orange #3a1712 #75301a #b25a22 #e08c35 #f5bd60 #ffe6a4
+ramp yellow #3b2411 #74501c #b0842b #dcb344 #f2d977 #fdf4c0
+ramp green #14282e #22463a #3d683b #6a8b3c #a3ab45 #dfd272
+ramp teal #10243c #184660 #23707f #3a9d9b #74cbb4 #c8f3d8
+ramp blue #14183c #202f66 #2f5296 #4680c0 #76b2de #bfe4f4
+ramp purple #1e1236 #3c2262 #64388c #9058ae #bd88cc #e9c4e4
+ramp skin #2a1410 #83503a #bd8063 #e2a67f #f4bf98 #fbd9b9
+ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
+
+ground green step=1.6

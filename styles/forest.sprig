@@ -1,0 +1,51 @@
+# A quiet look at dusk: a 2:1 isometric camera, 24 quiet ramps of six steps, light from the
+# upper left. Props are soft (a little dither, bright edges). People and animals are inked:
+#   finish inked
+#   lean 17
+name forest
+scale 67.882
+camera tilt=30 turn=45
+sun (-.5, .42, .62)
+person 1
+tile (96, 48, 56)
+max_height 6
+fps 10
+finish soft
+dither .35
+
+# Dark to light. A step can be 0 to 5.
+ramp night #12142a #23264a #3b3d6e #5f6197 #9291bf #cfcbe4
+ramp moss #14282e #22463a #3d683b #6a8b3c #a3ab45 #dfd272
+ramp pine #10242c #1a3d3b #2b5a45 #47794a #74984f #b3b862
+ramp stone #1b1f30 #33374d #565569 #80776f #b0a284 #e2d5ab
+ramp wood #241722 #47282b #70402f #9b613b #c78f50 #ecc37c
+ramp red #2f1228 #601d35 #9a2f38 #cd4f38 #ea8547 #f8bd78
+ramp teal #10243c #184660 #23707f #3a9d9b #74cbb4 #c8f3d8
+ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
+ramp ink #040305 #040305 #040305 #040305 #040305 #040305
+ramp skin #2a1410 #83503a #bd8063 #e2a67f #f4bf98 #fbd9b9
+ramp brown #0f0706 #2f1d1a #4a2d25 #684234 #855641 #ab7550
+ramp blond #160d06 #4d3118 #80562a #ae7c3a #d0a251 #edcb85
+ramp steel #0b0c0f #2c3036 #4b4f56 #70767c #979ea2 #d3d6d0
+ramp coal #050506 #15171c #252830 #3a3f49 #5a616d #969ea9
+ramp leather #0d0706 #35201a #553122 #75482e #96643d #bd8a56
+ramp gold #140b04 #4a2e13 #7d5320 #b2823a #d8ae58 #f5e0a0
+ramp sage #07100f #1d3233 #345153 #517776 #719b97 #9fc3bb
+ramp rust #120404 #3f1514 #682420 #943a2d #b95a42 #dc8a67
+ramp slate #07080c #1b1f2d #2d354a #434f68 #606f8c #8d9db8
+ramp ice #05202c #135069 #2487a8 #48bfdb #93e4ee #e4fcfb
+ramp mire #0c181c #1a2b28 #2f4030 #4d5a3a #757a49 #aaa56a
+ramp ash #1c1320 #35232d #573b3a #80604e #ad8a69 #d8bb90
+ramp bone #2a2234 #56495a #8a7a78 #bcab96 #e0d4b6 #faf4de
+
+ground moss step=1.6
+
+# Paints that fit every prop. Write your own with other words, or change these in your file.
+paint planks_old = planks color=wood
+paint cobble = stone color=stone
+paint iron = metal color=steel base=1.4 rough=.3
+paint brass = metal color=gold base=1.6
+paint bark = wood color=wood base=.9 rough=.8
+paint needles = plain color=pine base=.6 span=3.4
+paint foliage = plain color=moss base=1 span=3.2
+paint glowglass = glow color=fire base=3.6
