@@ -5,6 +5,7 @@ set -e
 cd "$(dirname "$0")/.."
 export PATH="$HOME/.blood/bin:$PATH"
 quiet() { said=$("$@" 2>&1) || { printf '%s\n' "$said" | grep -v "^ok" | head -"${LINES_MAX:-40}"; exit 1; }; }
+quiet blood pkg fetch
 quiet blood run tools/embed.blood
 quiet blood check
 quiet blood build --release ${1:+--target "$1"} -o build/platelet
