@@ -323,7 +323,7 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         if !s.floats { ao *= clampf(0.55 + p.z / person * 1.5, 0.0, 1.0) }
         let prim = s.prims[s.owner(b, p)]
         let got = s.paint_at(prim, b, p, n, ao, cam)
-        f.px[i].n = n
+        f.px[i].n = got.n
         f.px[i].ao = ao
         f.px[i].tone = got.tone
         f.px[i].ramp = got.ramp
@@ -343,6 +343,11 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let (local, out, r3) = t.leaf_at(i)
             let p = t.spot.put(local)
             let n = t.spot.turn(out).unit()
+            // Real leaves point everywhere, and a game that lights them itself shows that.
+            if s.style.finish == .Relight {
+                let h = stir(stir(t.seed, i), 91)
+                n = n.add(v3(unit_of(h) - 0.5, unit_of(stir(h, 1)) - 0.5, unit_of(stir(h, 2)) - 0.5).mul(1.2)).unit()
+            }
             if p.z < 0.0 && !s.floats { continue }
             let x = (f.ax.to_f32() + p.dot(cam.right) * cam.scale).floor().to_i32()
             let y = (f.ay.to_f32() - p.dot(cam.up) * cam.scale).floor().to_i32()

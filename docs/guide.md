@@ -58,7 +58,7 @@ prism on=(0, 0, 1.2) size=(2.4, 2.4, 1) paint=roofing
 Materials: plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail
 dirt, and with their own light: glow crystal burning.
 `base` is the step in half light, `span` the contrast, `rough` the grain, `low`/`high` the limits,
-`also` a second ramp, `wear` and `moss` from 0 to 1, `size` one plank or stone.
+`also` a second ramp (moss, joints, or without `moss=` one stone or shingle in six), `wear` and `moss` from 0 to 1, `size` one plank or stone.
 A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
 
 ## Motion

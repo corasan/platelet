@@ -1,0 +1,102 @@
+# A granary: dark boards on stone feet,
+# pale wooden shingles, a vent on the ridge and a beam that lifts the sacks.
+style sunlit
+
+ramp ash #14110f #221e1b #332d28 #473f38 #5c5249 #786c60
+ramp honey #3a2615 #5f4125 #866039 #a67c4c #c29a66 #dab887
+ramp pale #4a4640 #6e6a61 #918c81 #aea99c #c6c1b4 #dad6ca
+ramp weathered #45423c #67635a #868175 #a19b8d #b8b2a3 #cfc9bb
+ramp corn #6b5a34 #8f7a48 #b39b60 #cdb67c #e0cc98 #eedfb8
+paint darkwood = planks color=ash base=1.5 rough=.7 size=(.24, 3, .24)
+paint shakes = shingles color=pale also=weathered base=1.6 rough=.55 size=(.185, .25, .185)
+paint ridge_ = plain color=pale base=1.9 rough=.5
+paint beam_ = wood color=oak base=1.9 rough=.5
+paint plank = wood color=honey base=2.1 rough=.5
+paint doorwood = planks color=honey base=2.2 rough=.5 size=(.17, 3, .17)
+paint foot_ = plain color=stone base=1.5 rough=.9
+paint sack_ = plain color=corn base=2.4 rough=.3
+
+let long = 2.75
+let wide = 2.0
+let low = .95
+let top_ = 3.2
+let ridge = 5.85
+let run = 2.62
+let slope = 2.9 / 2.62
+
+part feet {
+  for x in [-2.35, 0, 2.35] { for y in [-1.6, 0, 1.6] {
+    can on=(x, y, -.05) h=.68 r=.24 r2=.14 paint=foot_
+    can on=(x, y, .6) h=.17 r=.34 r2=.22 round=.04 paint=foot_
+  } }
+}
+part floor_ {
+  for y in [-1.6, 0, 1.6] { beam from=(-long - .1, y, .86) to=(long + .1, y, .86) size=(.2, .18) paint=beam_ }
+  for i in 0..9 { beam from=(-long + i * long / 4, -wide - .12, .98) to=(-long + i * long / 4, wide + .12, .98) size=(.12, .10) paint=beam_ }
+}
+part walls {
+  box on=(0, 0, low) size=(long * 2, wide * 2, top_ - low) paint=darkwood
+  prism on=(0, 0, top_) size=(long * 2, wide * 2, wide * slope) ridge=x paint=darkwood
+}
+
+# x is the way out of the wall, u runs along it from its left end.
+def bar(w, u0, z0, u1, z1, thick=.18) { beam from=(.03, w / 2 - u0, z0) to=(.03, w / 2 - u1, z1) size=(thick, .16) paint=beam_ }
+def planks_door(w, u0, u1, z0, z1) {
+  part door {
+    box on=(.05, w / 2 - (u0 + u1) / 2, z0) size=(.08, u1 - u0, z1 - z0) paint=doorwood
+    for t in [.22, .75] { box at=(.10, w / 2 - (u0 + u1) / 2, mix(z0, z1, t)) size=(.03, (u1 - u0) * .8, .05) paint=iron }
+  }
+}
+place at=(0, wide, 0) turn=90 {
+  part timbers {
+    for u in [.05, 1.8, 3.3, 5.45] { bar w=5.5 u0=u z0=low u1=u z1=top_ }
+    for z in [1.05, 3.2] { bar w=5.5 u0=0 z0=z u1=5.5 z1=z }
+  }
+  planks_door w=5.5 u0=1.95 u1=3.15 z0=1.03 z1=2.72
+  part steps {
+    for i in 0..4 { box at=(.2 + i * .235, .2, 1.12 - i * .29) size=(.32, 1.25, .07) round=.014 paint=plank }
+    for u in [1.98, 3.12] { beam from=(0, 2.75 - u, 1.22) to=(1.0, 2.75 - u, 0) size=(.09, .2) paint=beam_ }
+  }
+}
+place at=(long, 0, 0) {
+  part timbers {
+    for u in [.05, 1.33, 2.67, 3.95] { bar w=4 u0=u z0=low u1=u z1=top_ }
+    for z in [1.05, 3.2] { bar w=4 u0=0 z0=z u1=4 z1=z }
+    bar w=4 u0=.95 z0=4.25 u1=3.05 z1=4.25 thick=.14
+    bar w=4 u0=.05 z0=1.2 u1=1.33 z1=3.05 thick=.14
+    bar w=4 u0=3.95 z0=1.2 u1=2.67 z1=3.05 thick=.14
+    bar w=4 u0=2 z0=top_ u1=2 z1=5.6 thick=.15
+  }
+  planks_door w=4 u0=1.55 u1=2.45 z0=3.32 z1=4.18
+  part lift {
+    beam from=(-.6, 0, 5.05) to=(1.15, 0, 5.05) size=(.15, .17) paint=beam_
+    ring at=(1.0, 0, 4.81) r=.10 thick=.022 turn=(90, 0, 0) paint=iron
+    rod from=(1.09, 0, 4.86) to=(1.09, 0, 2.2) r=.02 paint=sack_
+    ball at=(1.09, 0, 1.95) r=(.23, .23, .32) paint=sack_
+  }
+}
+
+let slant = run * sqrt(1 + slope * slope)
+part roof {
+  for e in [-1, 1] { place at=(0, 0, ridge) turn=(-e * atan2(slope, 1), 0, 0) {
+    box at=(0, e * slant / 2, 0) size=(6.4, slant, .10) paint=shakes
+  } }
+  for i in 0..20 { rod from=(-3.2 + i * .32, 0, ridge + .03) to=(-2.9 + i * .32, 0, ridge + .05) r=.11 r2=.095 paint=ridge_ }
+}
+part verge {
+  for x in [-3.22, 3.22] { for e in [-1, 1] { beam from=(x, 0, ridge - .12) to=(x, e * run, ridge - .12 - run * slope) size=(.07, .22) paint=beam_ } }
+}
+part vent {
+  box on=(0, 0, 5.3) size=(.62, .62, .5) paint=darkwood
+  for x in [-.36, .36] { for y in [-.36, .36] { box on=(x, y, 5.3) size=(.11, .11, 1.15) paint=beam_ } }
+  for z in [5.95, 6.42] { box at=(0, 0, z) size=(.84, .84, .09) paint=beam_ }
+}
+part vent_roof { box on=(0, 0, 6.42) size=(1.5, 1.5, .85) taper=.05 paint=shakes }
+part moss_ { for p in [(-.2, 1.1), (2.9, 2.45), (1.9, .1)] { leaves at=(p.x, p.y, ridge - p.y * slope + .1) size=(.25, .25, .10) count=9 leaf=2 paint=moss } }
+
+part sacks { for p in [(-2.35, 2.75), (-1.85, 2.85), (-2.1, 2.5), (3.25, 1.9), (3.3, 1.4)] { ball on=(p.x, p.y, 0) r=(.22, .22, .32) paint=sack_ } }
+part basket {
+  can on=(1.0, 3.1, 0) h=.17 r=.15 r2=.20 paint=straw
+  for i in 0..9 { ball at=(1 + sin(i * 40) * .12, 3.1 + cos(i * 40) * .12, .20) r=.055 paint=gold }
+}
+part grain { for i in 0..46 { ball at=(-.6 + rand(i) * 2.6, 3.0 + rand(i, 1) * 1.1, .02) r=.024 paint=gold } }

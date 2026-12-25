@@ -1,0 +1,277 @@
+# A cottage: a stone storey, a timber storey
+# that juts out over it, a steep tiled roof with a dormer, a stone stack and a climbing rose.
+style sunlit
+use building
+
+ramp clay #3d1b13 #673424 #894a32 #a26040 #b57556 #c5926f
+ramp ochre #3c2117 #64402b #85593b #9d714c #b18862 #c4a07c
+ramp sand #3b3022 #5e4e38 #7f6b4d #998361 #af9a77 #c6b492
+ramp teal #1b2b2a #2b403f #3e5855 #56726d #758f88 #98aea6
+ramp honey #3a2615 #5f4125 #866039 #a67c4c #c29a66 #dab887
+ramp vine #14220a #243a10 #385518 #527322 #6f9030 #93ad48
+ramp rose #4e2022 #763436 #9c4c4a #b9665f #cc837a #dca69b
+
+paint tilework = shingles color=clay also=ochre base=1.55 rough=.5 size=(.18, .23, .18)
+paint cap = plain color=clay base=1.5 rough=.5
+paint shutter = planks color=teal base=1.9 rough=.3 size=(.11, 2, .11)
+paint lattice = glass color=window base=1.3 size=(.17, .17, .17)
+paint field = stone color=stone also=sand base=1.9 rough=.8 size=(.38, .24, .38)
+paint ashlar = dirt color=stone base=2.9 rough=.4
+paint oldlime = plaster color=plaster base=2.6 rough=.7
+paint oakbeam = wood color=oak base=1.7 rough=.6
+paint doorwood = planks color=honey base=2.1 rough=.5 size=(.16, 3, .16)
+paint plank = wood color=honey base=2.1 rough=.6
+paint log = plain color=honey base=1.6 rough=.7
+paint vine = plain color=vine base=2.3 span=2
+paint rose = plain color=rose base=2.6 span=2
+paint dark = plain color=ink base=1
+paint pool = plain color=water base=0 span=1
+
+let long = 3.78
+let wide = 2.62
+let floor_ = 2.45
+let top_ = 4.85
+let ridge_ = 8.2
+let slope = 3.35 / 3
+
+# In all of these x is the way out of the wall and u runs along it from its left end.
+def bar(w, u0, z0, u1, z1, thick=.16, deep=.16, out_=0) {
+  beam from=(out_, w / 2 - u0, z0) to=(out_, w / 2 - u1, z1) size=(thick, deep) paint=oakbeam
+}
+def casement(w, u0, z0, u1, z1, lintel=no) {
+  let m = w / 2 - (u0 + u1) / 2
+  part window {
+    box at=(.03, m, (z0 + z1) / 2) size=(.06, u1 - u0, z1 - z0) paint=lattice
+    for u in [u0, u1] { box at=(.06, w / 2 - u, (z0 + z1) / 2) size=(.14, .09, z1 - z0 + .1) paint=oakbeam }
+    for z in [z0, z1] { box at=(.06, m, z) size=(.15, u1 - u0 + .12, .09) paint=oakbeam }
+    box at=(.05, m, (z0 + z1) / 2) size=(.10, .06, z1 - z0) paint=oakbeam
+    if lintel {
+      box at=(.04, m, z1 + .17) size=(.24, u1 - u0 + .45, .24) round=.04 paint=ashlar
+      box at=(.10, m, z0 - .10) size=(.32, u1 - u0 + .35, .12) round=.03 paint=ashlar
+    }
+  }
+}
+def shutters(w, u0, z0, u1, z1) {
+  for e in [-1, 1] {
+    let u = e < 0 ? u0 - .27 : u1 + .27
+    part shutter {
+      place at=(.16, w / 2 - u, (z0 + z1) / 2) turn=(e * 18) {
+        box size=(.04, .43, z1 - z0) paint=shutter
+        for z in [-.32, .32] { box at=(.03, 0, z) size=(.04, .43, .08) paint=shutter }
+      }
+    }
+  }
+}
+def quoins(x, y) {
+  part quoins {
+    for i in 0..8 {
+      let s = i % 2
+      box at=(x - sign(x) * .02, y - sign(y) * .02, .13 + i * .295) size=(s ? .56 : .34, s ? .34 : .56, .28) round=.05 paint=ashlar
+    }
+  }
+}
+def sign(x) = x < 0 ? -1 : 1
+def timbers(w, bays, holes) {
+  let step = w / bays
+  part timbers {
+    bar w=w u0=-.1 z0=(floor_ + .08) u1=(w + .1) z1=(floor_ + .08) thick=.2 deep=.24
+    bar w=w u0=-.05 z0=(top_ - .02) u1=(w + .05) z1=(top_ - .02) thick=.17 deep=.2
+    for i in 0..(bays + 1) { bar w=w u0=(i * step) z0=(floor_ + .1) u1=(i * step) z1=top_ thick=(.15 + rand(i) * .05) }
+    for i in 0..bays {
+      let a = i * step + .09
+      let b = (i + 1) * step - .09
+      let mid = (floor_ + top_) / 2 + .05
+      if i == holes.x || i == holes.y {
+        bar w=w u0=a z0=(floor_ + .74) u1=b z1=(floor_ + .74) thick=.13 deep=.15
+        bar w=w u0=((a + b) / 2) z0=(floor_ + .15) u1=((a + b) / 2) z1=(floor_ + .7) thick=.12 deep=.13
+      } else if i == 0 {
+        bar w=w u0=a z0=(floor_ + .2) u1=b z1=(top_ - .12) thick=.14 deep=.13
+      } else if i == bays - 1 {
+        bar w=w u0=b z0=(floor_ + .2) u1=a z1=(top_ - .12) thick=.14 deep=.13
+      } else {
+        bar w=w u0=a z0=mid u1=b z1=mid thick=.13 deep=.13
+        bar w=w u0=a z0=(floor_ + .2) u1=b z1=mid thick=.13 deep=.12
+        bar w=w u0=b z0=(mid + .1) u1=a z1=(top_ - .12) thick=.13 deep=.12
+      }
+    }
+    for i in 0..(round(w / .52)) { box at=(-.02, w / 2 - .1 - i * .52, floor_ - .12) size=(.34, .14, .17) paint=oakbeam }
+  }
+  for i in 0..bays {
+    if i == holes.x || i == holes.y { casement w=w u0=(i * step + .14) z0=(floor_ + .82) u1=((i + 1) * step - .14) z1=(top_ - .22) }
+  }
+}
+
+# Walls
+part stones { box on=(0, 0, -.05) size=(7.2, 4.6, 2.5) paint=field }
+quoins x=3.6 y=2.3
+quoins x=-3.6 y=2.3
+quoins x=3.6 y=-2.3
+part plaster {
+  box on=(0, 0, floor_) size=(long * 2 - .1, wide * 2 - .1, 2.8) paint=oldlime
+  prism on=(0, 0, floor_ + 2.8) size=(long * 2 - .1, wide * 2 - .1, 2.82) ridge=x paint=oldlime
+}
+place at=(0, wide, 0) turn=90 { timbers w=(long * 2) bays=6 holes=(1, 4) }
+place at=(long, 0, 0) { timbers w=(wide * 2) bays=4 holes=(1, 1) }
+place at=(long, 0, 0) {
+  part gable {
+    let w = wide * 2
+    bar w=w u0=wide z0=top_ u1=wide z1=7.9 thick=.2 deep=.18
+    bar w=w u0=(wide - 1.42) z0=6.2 u1=(wide + 1.42) z1=6.2 thick=.16 deep=.17
+    for e in [-1, 1] {
+      bar w=w u0=(wide + e * 1.75) z0=4.9 u1=(wide + e * .15) z1=6.1 thick=.14 deep=.13
+      bar w=w u0=(wide + e * .95) z0=6.2 u1=(wide + e * .95) z1=4.85 thick=.13 deep=.14
+      bar w=w u0=(wide + e * .9) z0=6.25 u1=(wide + e * .1) z1=7.4 thick=.14 deep=.13
+    }
+  }
+}
+place at=(0, 2.3, 0) turn=90 {
+  casement w=7.2 u0=3.35 z0=.95 u1=4.35 z1=1.95 lintel=yes
+  shutters w=7.2 u0=3.35 z0=.95 u1=4.35 z1=1.95
+  casement w=7.2 u0=5.35 z0=.95 u1=6.35 z1=1.95 lintel=yes
+  shutters w=7.2 u0=5.35 z0=.95 u1=6.35 z1=1.95
+}
+place at=(3.6, 0, 0) { casement w=4.6 u0=.85 z0=1 u1=1.6 z1=1.9 lintel=yes }
+
+# Roof
+let steep = atan2(slope, 1)
+let run = 3.15
+let slant = run * sqrt(1 + slope * slope)
+part roof {
+  for e in [-1, 1] {
+    place at=(0, 0, ridge_) turn=(-e * steep, 0, 0) {
+      box at=(0, e * slant / 2, 0) size=(8.4, slant, .12) paint=tilework
+    }
+  }
+  for i in 0..26 { rod from=(-4.2 + i * .323, 0, ridge_ + .03) to=(-4.2 + i * .323 + .3, 0, ridge_ + .05) r=.13 r2=.115 paint=cap }
+}
+part verge {
+  for x in [-4.22, 4.22] { for e in [-1, 1] {
+    beam from=(x, 0, ridge_ - .12) to=(x, e * run, ridge_ - .12 - run * slope) size=(.07, .24) paint=oakbeam
+  } }
+}
+part lichen { for i in 0..30 {
+  let y = .3 + rand(i) * 2.7
+  leaves at=(-4 + rand(i, 1) * 8, y, ridge_ - y * slope + .10) size=(.4, .4, .1) count=(3 + rand(i, 2) * 7) leaf=2 paint=moss
+} }
+part moss_ { for p in [(1.6, .1), (2.9, -.1), (-2.2, .1), (.3, -.1)] { leaves at=(p.x, p.y, ridge_ + .13) size=(.35, .25, .12) count=26 leaf=2 paint=moss } }
+
+# Dormer: a small house in the front slope.
+place at=(-.35, 2.35, 0) turn=90 {
+  part dormer {
+    box at=(-.95, 0, 6.2) size=(1.86, 1.38, .92) paint=oldlime
+    prism on=(-.95, 0, 6.65) size=(1.86, 1.44, .77) ridge=x paint=oldlime
+    for e in [-1, 1] { box at=(.02, e * .65, 6.2) size=(.16, .15, 1.05) paint=oakbeam }
+    for z in [5.77, 6.67] { box at=(.03, 0, z) size=(.17, 1.56, .15) paint=oakbeam }
+    box at=(.02, 0, 7.0) size=(.12, .12, .7) paint=oakbeam
+  }
+  casement w=1.44 u0=.32 z0=5.93 u1=1.12 z1=6.55
+  part dormer_roof {
+    let tip = atan2(1.04, .96)
+    for e in [-1, 1] {
+      place at=(0, 0, 7.54) turn=(-e * tip, 0, 0) {
+        box at=(-.85, e * .70, 0) size=(2.3, 1.40, .08) paint=tilework
+        box at=(.32, e * .70, -.06) size=(.05, 1.40, .18) paint=oakbeam
+      }
+    }
+    for i in 0..8 { rod from=(.28 - i * .29, 0, 7.57) to=(.02 - i * .29, 0, 7.59) r=.11 r2=.10 paint=cap }
+  }
+}
+
+# Chimney
+part stack {
+  box on=(4.22, -.95, -.05) size=(1.2, 1.75, 2.6) paint=field
+  box on=(4.17, -.95, 2.55) size=(1.2, 1.75, 1.35) taper=.62 paint=field
+  box on=(4.12, -.95, 3.8) size=(.8, 1.0, 5.2) paint=field
+}
+part crown {
+  box on=(4.12, -.95, 8.95) size=(.94, 1.14, .14) round=.03 paint=ashlar
+  box on=(4.12, -.95, 9.08) size=(1.06, 1.26, .14) round=.03 paint=ashlar
+  box on=(4.12, -.95, 9.21) size=(.90, 1.10, .14) round=.03 paint=ashlar
+}
+part pots {
+  for e in [-1, 1] {
+    can on=(4.12, -.95 + e * .24, 9.33) h=(e < 0 ? .5 : .4) r=.16 r2=.13 paint=cap
+    can on=(4.12, -.95 + e * .24, 9.33 + (e < 0 ? .44 : .34)) h=.08 r=.155 paint=cap
+    can on=(4.12, -.95 + e * .24, 9.34 + (e < 0 ? .5 : .4)) h=.02 r=.11 paint=dark
+  }
+}
+
+# Door
+place at=(-2.03, 2.3, 0) turn=90 {
+  part door {
+    box on=(.05, 0, .1) size=(.08, 1.15, 1.72) paint=doorwood
+    ball at=(.05, 0, 1.8) r=(.07, .575, .36) paint=doorwood
+    for z in [.5, 1.45] { box at=(.10, .08, z) size=(.03, .92, .06) paint=iron }
+    ring at=(.11, -.37, 1.02) r=.055 thick=.012 turn=(0, 90, 0) paint=iron
+  }
+  part arch {
+    for e in [-1, 1] { for i in 0..6 { box at=(.05, e * .71, .15 + i * .29) size=(.30, .29 + rand(i) * .08, .27) round=.04 paint=ashlar } }
+    for i in 0..9 {
+      let a = 180 * (i + .5) / 9
+      box at=(.07 + (i == 4 ? .03 : 0), cos(a) * .73, 1.76 + sin(a) * .45) size=(.32, .31, .2) turn=(atan2(sin(a) * .62, cos(a)), 0, 0) round=.035 paint=ashlar
+    }
+  }
+  part step_ {
+    box on=(.42, 0, -.02) size=(.75, 1.75, .16) round=.05 paint=ashlar
+    box on=(.28, 0, .10) size=(.42, 1.35, .15) round=.045 paint=ashlar
+  }
+}
+
+# The climbing rose
+part vines {
+  for i in 0..9 {
+    let z = .5 + i * .3
+    leaves at=(-3.18 + sin(i * 80) * .1, 2.52 + z * .03, z) size=(.95 + rand(i) * .2, .32, .55) count=130 leaf=2 seed=i paint=vine
+  }
+  for i in 0..9 {
+    leaves at=(-3.2 + i * .22, 2.78, 3.1 + (i % 3) * .5) size=(.85, .34, .85) count=190 leaf=2 seed=(i + 20) paint=vine
+  }
+  for i in 0..46 {
+    let low = i < 18
+    let x = low ? -3.55 + rand(i, 1) * .75 : -3.4 + rand(i, 1) * 2.1
+    let z = low ? .5 + rand(i, 2) * 2.2 : 2.8 + rand(i, 2) * 1.6
+    ball at=(x, low ? 2.68 : 2.98, z) r=(.04 + rand(i, 3) * .03) paint=rose
+  }
+}
+
+# Flower boxes under the upper windows
+for x in [-1.89, 1.89] {
+  part flowers {
+    box at=(x, wide + .22, floor_ + .70) size=(1.05, .2, .17) paint=plank
+    leaves at=(x, wide + .27, floor_ + .84) size=(1.15, .36, .36) count=170 leaf=2 paint=vine
+    for i in 0..13 { ball at=(x - .5 + rand(i, 4), wide + .44, floor_ + .78 + rand(i, 5) * .22) r=.045 paint=rose }
+  }
+}
+
+# The yard
+def barrel(at, r, h) {
+  place at=at { part barrel {
+    can on=(0, 0, 0) h=(h / 2) r=(r * .84) r2=r paint=plank
+    can on=(0, 0, h / 2) h=(h / 2) r=r r2=(r * .84) paint=plank
+    for t in [.1, .3, .7, .9] { ring at=(0, 0, h * t) r=(r * (.86 + .15 * sin(180 * t))) thick=.02 paint=iron }
+    can on=(0, 0, h) h=.01 r=(r * .72) paint=pool
+  } }
+}
+barrel at=(2.95, 2.95, 0) r=.34 h=.9
+barrel at=(3.6, 3.25, 0) r=.27 h=.68
+part bench {
+  box at=(.65, 2.85, .46) size=(1.5, .36, .07) round=.02 paint=plank
+  for x in [.1, 1.2] { box on=(x, 2.85, 0) size=(.09, .3, .44) paint=oakbeam }
+}
+part basket {
+  can on=(1.0, 2.85, .5) h=.18 r=.15 r2=.19 paint=straw
+  for i in 0..9 { ball at=(1 + sin(i * 40) * .11, 2.85 + cos(i * 40) * .11, .70) r=.055 paint=gold }
+}
+part wheel {
+  place at=(2.05, 2.62, .52) turn=(74, 0, 0) {
+    ring r=.52 thick=.045 paint=plank
+    for i in 0..6 { rod from=(cos(i * 30) * .5, sin(i * 30) * .5, 0) to=(-cos(i * 30) * .5, -sin(i * 30) * .5, 0) r=.022 paint=plank }
+    can from=(0, 0, -.12) to=(0, 0, .12) r=.08 paint=oakbeam
+  }
+}
+part logs {
+  for row in 0..7 { for i in 0..(9 - row % 2) {
+    can from=(3.7, 1.92 - (i + .5 * (row % 2)) * .165, .09 + row * .145) to=(4.28 + rand(i, row) * .05, 1.92 - (i + .5 * (row % 2)) * .165, .09 + row * .145) r=(.066 + rand(i, row, 2) * .016) paint=log
+  } }
+  for y in [2.08, .44] { box on=(4.1, y, 0) size=(.09, .09, 1.35) paint=oakbeam }
+}

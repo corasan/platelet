@@ -1,0 +1,53 @@
+# The red tent of a knight: twelve panels, a crown border and an open door.
+style sunlit
+
+ramp cloth_red #4a0505 #780b09 #a3130f #bd1f18 #cc3c31 #da6f62
+ramp linen #7d745f #a2967d #c2b79c #d6ccb4 #e4dcc8 #f2ecdc
+paint red_ = plain color=cloth_red base=1.5 rough=.25
+paint white_ = plain color=linen base=2.1 rough=.25
+paint inside = plain color=cloth_red base=.4 rough=.3
+paint pole = wood color=oak base=1.9
+paint cord = plain color=sack base=1.6
+
+let reach_ = 1.55
+let eave = 1.95
+let top_ = 3.75
+def out_at(t) = reach_ * 1.1 * (1 - t) * sqrt(sqrt(1 - t)) + .03
+
+# Only the slice from a to a + wide degrees stays.
+def slice(a, wide=30) {
+  keep box at=(-sin(a) * 5, cos(a) * 5, 0) size=(10, 10, 20) turn=(0, 0, a) paint=red_
+  keep box at=(sin(a + wide) * 5, -cos(a + wide) * 5, 0) size=(10, 10, 20) turn=(0, 0, a + wide) paint=red_
+}
+
+part walls {
+  for i in 0..12 { if i != 2 { part panel {
+    can on=(0, 0, 0) h=eave r=(reach_ * 1.1) r2=reach_ paint=(i % 2 ? red_ : white_)
+    cut can on=(0, 0, -.1) h=(eave + .2) r=(reach_ * 1.07) r2=(reach_ * .97) paint=inside
+    slice a=(i * 30 + 15)
+  } } }
+}
+part roof {
+  for i in 0..12 { for k in 0..6 { part panel {
+    can on=(0, 0, eave + (top_ - eave) * k / 6) h=((top_ - eave) / 6 + .005) r=out_at(k / 6) r2=out_at((k + 1) / 6) paint=(i % 2 ? red_ : white_)
+    slice a=(i * 30 + 15)
+  } } }
+}
+part border {
+  for i in 0..36 {
+    let a = i * 10 + 20
+    place turn=(0, 0, a) {
+      place at=(1.73, 0, eave - .13) turn=(0, 180, 0) { prism at=(0, 0, 0) size=(.05, .30, .30) ridge=x paint=(floor(i / 3) % 2 ? white_ : red_) }
+    }
+  }
+}
+part pole { rod from=(0, 0, 0) to=(0, 0, top_ + .25) r=.05 paint=pole }
+part knob { ball at=(0, 0, top_ + .3) r=.1 paint=gold }
+part ropes {
+  for i in 0..8 {
+    let a = -(i + .25) / 8 * 360
+    let r = reach_ + .75
+    rod from=(cos(a) * 1.7, sin(a) * 1.7, eave) to=(cos(a) * r, sin(a) * r, 0) r=.014 paint=cord
+    rod from=(cos(a) * r, sin(a) * r, 0) to=(cos(a) * (r + .08), sin(a) * (r + .08), .2) r=.03 paint=pole
+  }
+}

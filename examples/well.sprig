@@ -1,0 +1,46 @@
+# A village well.
+style sunlit
+
+ramp clay #3d1b13 #673424 #894a32 #a26040 #b57556 #c5926f
+ramp ochre #3c2117 #64402b #85593b #9d714c #b18862 #c4a07c
+ramp honey #3a2615 #5f4125 #866039 #a67c4c #c29a66 #dab887
+paint tilework = shingles color=clay also=ochre base=1.55 rough=.5 size=(.17, .16, .17)
+paint cap = plain color=clay base=1.5 rough=.5
+paint ashlar = dirt color=stone base=2.9 rough=.4
+paint oakbeam = wood color=oak base=1.7 rough=.6
+paint plank = wood color=honey base=2.1 rough=.6
+paint pool = plain color=water base=0 span=1
+paint cord = plain color=sack base=2
+
+part ring_ {
+  for row in 0..4 { for k in 0..13 {
+    let a = (k + .5 * (row % 2)) / 13 * 360
+    box at=(cos(a) * .7, sin(a) * .7, .10 + row * .22) size=(.27, .37, .215) turn=(0, 0, a) round=.045 paint=ashlar
+  } }
+  for k in 0..10 { box at=(cos(k * 36) * .71, sin(k * 36) * .71, .93) size=(.4, .5, .11) turn=(0, 0, k * 36) round=.035 paint=ashlar }
+}
+part water { can on=(0, 0, .5) h=.05 r=.62 paint=pool }
+part posts {
+  for x in [-.86, .86] {
+    box on=(x, 0, -.05) size=(.15, .15, 2.4) paint=oakbeam
+    for e in [-1, 1] { beam from=(x, 0, 1.75) to=(x, .55 * e, 2.02) size=(.08, .08) paint=oakbeam }
+  }
+  beam from=(-1.1, 0, 2.42) to=(1.1, 0, 2.42) size=(.12, .12) paint=oakbeam
+}
+part winch {
+  can from=(-.95, 0, 1.42) to=(.95, 0, 1.42) r=.08 paint=oakbeam
+  for i in 0..9 { ring at=(-.3 + i * .064, 0, 1.42) r=.09 thick=.022 turn=(0, 90, 0) paint=cord }
+  tube path=[(.95, 0, 1.42), (1.1, 0, 1.42), (1.1, .25, 1.28), (1.3, .25, 1.28)] r=.02 paint=iron
+  rod from=(.1, .1, 1.42) to=(.1, .1, 1.2) r=.015 paint=cord
+}
+part bucket {
+  can on=(.1, .1, .93) h=.26 r=.11 r2=.13 paint=plank
+  ring at=(.1, .1, 1.12) r=.13 thick=.012 paint=iron
+}
+part roof {
+  for e in [-1, 1] {
+    place at=(0, 0, 2.96) turn=(-e * 39.8, 0, 0) { box at=(0, e * .67, 0) size=(2.5, 1.34, .06) paint=tilework }
+  }
+  for i in 0..9 { rod from=(-1.24 + i * .285, 0, 2.99) to=(-1.0 + i * .285, 0, 3.0) r=.10 r2=.085 paint=cap }
+}
+part trough { box on=(-1.45, .55, 0) size=(.8, .5, .35) turn=(0, 0, -11) round=.05 paint=ashlar }

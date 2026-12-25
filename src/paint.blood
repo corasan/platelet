@@ -2,7 +2,7 @@
 namespace sprig
 
 @derive(Copy)
-pub struct Coat { ramp: u32, tone: f32, glow: bool }
+pub struct Coat { ramp: u32, tone: f32, glow: bool, n: V3 }
 
 /// Soft light from the sun and the sky, from 0 to 1.
 pub fn Scene.form(s: Scene, n: V3, ao: f32) -> f32 {
@@ -37,6 +37,55 @@ fn Prim.flat(p: Prim, q: V3, n: V3) -> (f32, f32) {
             else { (q.x, q.z) }
         }
     }
+}
+
+/// The two ways that `flat` measures, as directions in the world.
+fn Prim.grain(p: Prim, q: V3, n: V3) -> (V3, V3) {
+    let m = p.spot.unturn(n)
+    let x = v3(1.0, 0.0, 0.0)
+    let y = v3(0.0, 1.0, 0.0)
+    let z = v3(0.0, 0.0, 1.0)
+    let (a, b) = match p.form {
+        .Prism => if m.y.abs() > 0.7 { (x, z) } else { (y, v3(if m.x < 0.0 { m.z } else { 0.0 - m.z }, 0.0, m.x.abs())) }
+        .Rod | .Can => if m.z.abs() > 0.8 { (x, y) } else { (v3(0.0 - q.y, q.x, 0.0).unit(), z) }
+        _ => if m.z.abs() > m.x.abs().max(m.y.abs()) { (x, y) } else if m.x.abs() > m.y.abs() { (y, z) } else { (x, z) }
+    }
+    (p.spot.turn(a).unit(), p.spot.turn(b).unit())
+}
+
+/// Stones are round at their edges, shingles lie a little askew and boards have gaps. In a game that
+/// lights its sprites itself, the light has to see that.
+fn Prim.relief(p: Prim, c: Paint, q: V3, n: V3, g: V3, scale: f32, seed: u32) -> V3 {
+    let (u, v) = p.flat(q, n)
+    let a: f32 = 0.0
+    let b: f32 = 0.0
+    match c.look {
+        .Stone | .Brick => {
+            let k = cell(u, v, c.size, scale, seed, if c.look == .Stone { 1.0 } else { 0.0 })
+            a = (k.luck - 0.5) * 0.25
+            b = (k.luck * 7.0 % 1.0 - 0.5) * 0.25
+            if k.left < 1.5 { a -= 0.6 } else if k.left > c.size.x * scale - 1.5 { a += 0.6 }
+            if k.low < 1.5 { b -= 0.6 } else if k.low > c.size.y * scale - 1.5 { b += 0.6 }
+        }
+        .Shingles | .Thatch => {
+            let k = cell(u, v, c.size, scale, seed, 1.0)
+            a = (k.luck - 0.5) * 0.3
+            b = (k.luck * 7.0 % 1.0 - 0.5) * 0.3 - (if k.low < 1.2 { 0.5f32 } else { 0.0 })
+            if k.left < 1.0 { a -= 0.25 }
+        }
+        .Planks => {
+            let k = cell(u, v, c.size, scale, seed, 1.0)
+            a = (k.luck - 0.5) * 0.25
+            if k.left < 1.0 { a -= 0.6 } else if k.left > c.size.x * scale - 1.0 { a += 0.4 }
+        }
+        .Wood | .Plaster | .Dirt => {
+            a = (noise(g, 20.0, seed) - 0.5) * 0.45 * c.rough
+            b = (noise(g, 20.0, stir(seed, 3)) - 0.5) * 0.45 * c.rough
+        }
+        _ => return n
+    }
+    let (du, dv) = p.grain(q, n)
+    n.add(du.mul(a)).add(dv.mul(b)).unit()
 }
 
 /// One stone, brick or shingle: its own random number, and how many pixels away its left and lower edges are.
@@ -85,6 +134,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             if pits > 0.84 { tone -= 1.2 }
             if k.left < 1.0 || k.low < 1.0 { tone -= 1.7 }
             else if k.low > c.size.y * scale - 1.2 { tone += 0.6 }
+            if c.moss == 0.0 && k.luck * 5.0 % 1.0 < 0.3 { ramp = c.also }
             tone = tone.max(0.8)
         }
         .Brick => {
@@ -117,9 +167,12 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             let straw = c.look == .Thatch
             let k = cell(u, v, c.size, scale, seed, 1.0)
             tone += (k.luck - 0.5) * (0.8 + c.rough * (if straw { 1.6f32 } else { 2.8 })) + (noise(g, 3.0, 8) - 0.5) * 1.4 * c.rough
-            if k.low < 1.0 { tone -= if straw { 0.7 } else { 1.5 } }
-            else if k.low < 2.0 { tone += 0.5 }
-            if k.left < 1.0 && !straw { tone -= 0.9 }
+            if c.moss == 0.0 && k.luck * 5.0 % 1.0 < 0.16 { ramp = c.also }
+            // Where the game lights the relief itself, painted joints would count twice.
+            let joint: f32 = if s.style.finish == .Relight { 0.45 } else { 1.0 }
+            if k.low < 1.0 { tone -= (if straw { 0.7 } else { 1.5 }) * joint }
+            else if k.low < 2.0 { tone += 0.5 * joint }
+            if k.left < 1.0 && !straw { tone -= 0.8 }
         }
         .Metal => {
             let lit = n.dot(cam.right) * -0.45 + n.dot(cam.up) * 0.55 + n.dot(cam.toward) * 0.60
@@ -180,5 +233,6 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             tone = 1.8 + s.form(n, ao) * 1.8 + leaf * 4.0
         } else if patch < top + 0.03 { tone -= 0.8 }
     }
-    Coat { ramp, tone: clampf(tone, c.low, c.high), glow }
+    let bent = if s.style.finish == .Relight { p.relief(c, q, n, g, scale, seed) } else { n }
+    Coat { ramp, tone: clampf(tone, c.low, c.high), glow, n: bent }
 }

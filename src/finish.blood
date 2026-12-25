@@ -19,6 +19,8 @@ pub struct Lost { stamp: u32, gone: u32, of: u32, by: u32 }
 const BAYER: [f32; 16] = [0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0]
 /// How strong the sun is in games that light their sprites themselves.
 pub const SUN_POWER: f32 = 1.12
+/// The pictures are this much darker than the colors look in the light.
+const DEPTH: f32 = 0.62
 const SIDES: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)]
 
 @inline
@@ -268,8 +270,13 @@ fn Scene.relight(s: Scene, mut shot: Shot, map: SunMap) {
         let facing = if p.flags & HAND != 0 { 0.6f32 } else { p.n.dot(sun).max(0.0) }
         let hidden = p.flags & (HAND | LEAF) == 0 && map.hides(p.p.add(p.n.mul(room * 0.7)), room)
         let leaf = p.flags & LEAF != 0 && map.hides(p.p, room * 3.0)
-        lit.push(c.mul(if hidden || leaf { 0.0 } else { facing * SUN_POWER }))
-        dim.push(c.mul((0.30 + 0.70 * p.ao) * (0.72 + 0.28 * p.n.z) * 1.05))
+        let c = c.mul(DEPTH)
+        let open = (0.30 + 0.70 * p.ao) * (0.72 + 0.28 * p.n.z) * 1.05
+        let sunny = if hidden || leaf { 0.0f32 } else { facing * SUN_POWER }
+        // Sunlight that comes back from the ground, so that shade is never black.
+        let back = v3(0.060, 0.046, 0.026).mul(open)
+        lit.push(v3(c.x * (sunny + back.x), c.y * (sunny + back.y), c.z * (sunny + back.z)))
+        dim.push(c.mul(open))
     }
     let sun_out = crisp(shot.frame, lit, 0.9)
     let sky_out = crisp(shot.frame, dim, 0.7)
@@ -320,9 +327,9 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
             let d = shot.sky[i]
             let k: f32 = 1.0 + weave * 0.05
             let hex = pack(
-                from_linear((c.x * 1.62 + d.x * 0.56) * 0.8) * k,
-                from_linear((c.y * 1.50 + d.y * 0.66) * 0.8) * k,
-                from_linear((c.z * 1.26 + d.z * 0.82) * 0.8) * k,
+                from_linear((c.x * 1.62 + d.x * 0.56) * 0.8 / DEPTH) * k,
+                from_linear((c.y * 1.50 + d.y * 0.66) * 0.8 / DEPTH) * k,
+                from_linear((c.z * 1.26 + d.z * 0.82) * 0.8 / DEPTH) * k,
             )
             match known.lookup(hex) {
                 .Some(c) => c,

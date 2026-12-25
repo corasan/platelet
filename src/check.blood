@@ -151,7 +151,7 @@ pub fn Scene.floating(s: Scene) -> Vec<Note> {
         for t in s.tufts {
             // Leaves hold what is inside them, and stand on what is below them.
             let r = t.size.x.max(t.size.y).max(t.size.z) * t.spot.s
-            if t.spot.t.sub(s.solids[i].mid).len() < r + s.solids[i].reach * 0.5 && root_of(up, i) != n { up[root_of(up, i)] = n }
+            if t.spot.t.sub(s.solids[i].mid).len() < r + s.solids[i].reach * 0.5 && root_of(up, i) != root_of(up, n) { up[root_of(up, i)] = root_of(up, n) }
         }
     }
     let told: Vec<u32> = []
