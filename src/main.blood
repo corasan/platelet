@@ -20,6 +20,10 @@ const HELP: str = r##"sprig draws pixel art from small text files.
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     let args = std.os.args()
+    if args.len() > 0 && args[0] == "mcp" {
+        provide { std.tasks.PoolTasks } { serve() }
+        return 0
+    }
     let result: Result<Answer, Oops> = .Err(wrong(""))
     provide { std.tasks.PoolTasks } { result = try run(args) }
     match result {
@@ -43,6 +47,10 @@ pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     match args[0] {
         "look" => look(o)?,
         "export" => export(o)?,
+        "gif" => gif(o)?,
+        "check" => check(o)?,
+        "learn" => learn(o)?,
+        "new" => new_file(o)?,
         "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },
         "guide" => Answer { text: built_text("docs/guide") ?? "", pictures: [] },
         _ => {
@@ -79,7 +87,8 @@ fn read_options(args: [str]) -> Options fails { Oops } {
         match a {
             "--pose" => o.pose = move v,
             "--dir" => {
-                let .Some(d) = dir_index(v) else { fail wrong("--dir can be: s sw w nw n ne e se") }
+                if v == "all" { o.all_sides = true; continue }
+                let .Some(d) = dir_index(v) else { fail wrong("--dir can be: s sw w nw n ne e se, and for a gif also: all") }
                 o.dir = .Some(d)
             }
             "--seed" => o.seed = whole(v, a)?,

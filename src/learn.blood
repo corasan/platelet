@@ -1,0 +1,192 @@
+/// Makes a style out of pictures of a game, and files to start from.
+namespace sprig
+
+@derive(Copy)
+struct Tint { color: u32, count: u32, hue: f32, sat: f32, light: f32 }
+
+fn tint_of(color: u32, count: u32) -> Tint {
+    let r = (color >> 16 & 255).to_f32() / 255.0
+    let g = (color >> 8 & 255).to_f32() / 255.0
+    let b = (color & 255).to_f32() / 255.0
+    let hi = r.max(g).max(b)
+    let lo = r.min(g).min(b)
+    let d = hi - lo
+    let hue: f32 = if d < 0.0001 { 0.0 } else if hi == r { (g - b) / d * 60.0 } else if hi == g { (b - r) / d * 60.0 + 120.0 } else { (r - g) / d * 60.0 + 240.0 }
+    Tint { color, count, hue: if hue < 0.0 { hue + 360.0 } else { hue }, sat: if hi < 0.0001 { 0.0 } else { d / hi }, light: r * 0.3 + g * 0.55 + b * 0.15 }
+}
+
+/// Families of colors. Each one becomes a ramp.
+const FAMILIES: [str; 11] = ["grey", "red", "brown", "skin", "yellow", "green", "teal", "blue", "purple", "pink", "sand"]
+
+fn Tint.family(s: Tint) -> str {
+    if s.sat < 0.16 || s.light < 0.03 { return "grey" }
+    if s.hue < 14.0 || s.hue >= 345.0 { return "red" }
+    if s.hue < 45.0 {
+        if s.light > 0.55 && s.sat < 0.62 { return "skin" }
+        return if s.sat > 0.72 && s.light > 0.42 { "yellow" } else if s.sat < 0.42 { "sand" } else { "brown" }
+    }
+    if s.hue < 66.0 { return if s.sat > 0.5 { "yellow" } else { "sand" } }
+    if s.hue < 160.0 { return "green" }
+    if s.hue < 200.0 { return "teal" }
+    if s.hue < 255.0 { return "blue" }
+    if s.hue < 300.0 { return "purple" }
+    "pink"
+}
+
+/// Up to six steps from dark to light, spread evenly, each one a color that is really there.
+fn steps_of(all: [Tint]) -> Vec<u32> {
+    let list: Vec<Tint> = [s for s in all]
+    list.sort_by() { a, b => a.light.cmp(b.light) }
+    let lo = list[0].light
+    let hi = list[list.len() - 1].light
+    let out: Vec<u32> = []
+    for k in 0..6u32 {
+        let want = lo + (hi - lo) * k.to_f32() / 5.0
+        let best = list[0].color
+        let least: f32 = 1000.0
+        for s in list {
+            // A common color wins against a rare one that is a little closer.
+            let d = (s.light - want).abs() - (s.count.to_f32().max(1.0).sqrt() * 0.0006).min(0.03)
+            if d < least { least = d; best = s.color }
+        }
+        if out.len() == 0 || out[out.len() - 1] != best { out.push(best) }
+    }
+    out
+}
+
+fn hex6(c: u32) -> str {
+    let digits = "0123456789abcdef"
+    let out = "#"
+    for k in 0..6u32 {
+        let d = (c >> (20 - k * 4) & 15).to_u64()
+        out.push(digits[d..d + 1])
+    }
+    out
+}
+
+pub fn learn(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
+    if o.files.len() < 2 { fail wrong("write a name and some pictures: sprig learn mygame art/house.png art/tree.png") }
+    let name = o.files[0].clone()
+    let counts: Map<u32, u32> = Map.new()
+    let colors: Vec<u32> = []
+    let heights: Vec<u32> = []
+    let rim_dark: u32 = 0
+    let rim_all: u32 = 0
+    let half_clear: u32 = 0
+    for f in o.files[1..o.files.len()] {
+        let bytes = std.sys.Fs.read(f) catch { _ => fail wrong("I can't read $f") }
+        let img = image.decode(bytes, image.Caps.default()) catch { _ => fail wrong("$f is not a picture that I can read") }
+        let w = img.w.to_i32()
+        let h = img.h.to_i32()
+        let clear = false
+        for i in 0..(w * h).to_u64() { if img.pixels[i * 4 + 3] == 0 { clear = true; break } }
+        let top = h
+        let low = 0
+        for y in 0..h {
+            for x in 0..w {
+                let i = ((y * w + x) * 4).to_u64()
+                let a = img.pixels[i + 3]
+                if a == 0 { continue }
+                if a < 250 { half_clear += 1; if a < 128 { continue } }
+                let c = img.pixels[i].to_u32() << 16 | img.pixels[i + 1].to_u32() << 8 | img.pixels[i + 2].to_u32()
+                match counts.lookup(c) { .Some(n) => counts.insert(c, n + 1), .None => { counts.insert(c, 1); colors.push(c) } }
+                top = std.num.min(top, y)
+                low = std.num.max(low, y + 1)
+                if !clear { continue }
+                let edge = x == 0 || y == 0 || x == w - 1 || y == h - 1
+                    || img.pixels[i - 4 + 3] == 0 || img.pixels[i + 4 + 3] == 0 || img.pixels[i - (w * 4).to_u64() + 3] == 0 || img.pixels[i + (w * 4).to_u64() + 3] == 0
+                if edge {
+                    rim_all += 1
+                    if tint_of(c, 1).light < 0.09 { rim_dark += 1 }
+                }
+            }
+        }
+        if low > top { heights.push((low - top).to_u32()) }
+    }
+    if colors.len() == 0 { fail wrong("these pictures are empty") }
+    if colors.len() > 4096 { fail wrong("these pictures have ${colors.len()} colors, so they are not pixel art. Use sprites at their real size, not enlarged and not as JPEG") }
+    heights.sort_by() { a, b => a.cmp(b) }
+    let tall = heights[heights.len() / 2]
+    // A sheet with many sprites says nothing about the size of one.
+    let sheets = tall > 320
+    if sheets { tall = 60 }
+    let shades: Vec<Tint> = [tint_of(c, counts.lookup(c) ?? 1) for c in colors]
+    let inked = rim_all > 0 && rim_dark * 100 / rim_all > 60
+    let t = "# The style of $name, learned from ${o.files.len() - 1} pictures with ${colors.len()} colors.\n# Look at the ramps with: sprig look, and rename the ones you know (cloak, brick, leaf).\nname $name\n\n# Pixels for one unit. A person of the folk kit gets ${(tall.to_f32() * 1.0).round().to_u32()} px tall with this.\nscale ${fmt1((tall.to_f32() / 0.94).to_f64())}\n# How the game looks at its world: tilt=30 turn=45 is isometric, tilt=0 turn=0 is from the side.\ncamera tilt=30 turn=45\nsun (-.5, .42, .62)\nperson 1\nfps 10\n# ${if rim_all == 0 { "The pictures have no clear background, so I can't see how they are outlined" } else { "${rim_dark * 100 / rim_all}% of the outer pixels are nearly black" }}. soft, inked or relight.\nfinish ${if inked { "inked" } else { "soft" }}\ndither .2\n\n"
+    let made: Vec<Ramp> = []
+    let darkest = shades[0]
+    for s in shades { if s.light < darkest.light { darkest = s } }
+    made.push(Ramp { name: "ink", colors: [darkest.color] })
+    let ground = "grey"
+    let most: u32 = 0
+    for family in FAMILIES {
+        let own: Vec<Tint> = []
+        let weight: u32 = 0
+        for s in shades { if s.family() == family { own.push(s); weight += s.count } }
+        if own.len() < 2 { continue }
+        if family == "green" || weight > most { if ground != "green" { ground = family.clone(); most = weight } }
+        made.push(Ramp { name: family.clone(), colors: steps_of(own) })
+    }
+    for r in made {
+        t.push("ramp ${r.name}")
+        for c in r.colors { t.push(" ${hex6(c)}") }
+        t.push("\n")
+    }
+    // The kits need some names in every style. They take the closest colors of this game.
+    t.push("\n# For the kits, made of the closest colors above.\n")
+    let base = load_text("plain", "style plain\n")?
+    let plain = build(base.code, Ask { sets: [] })?
+    for r in plain.style.ramps {
+        let known = false
+        for m in made { if m.name == r.name { known = true } }
+        if known { continue }
+        t.push("ramp ${r.name}")
+        for c in r.colors {
+            let best = colors[0]
+            let least: i32 = 1000000000
+            for k in colors { let d = color_gap(k, c); if d < least { least = d; best = k } }
+            t.push(" ${hex6(best)}")
+        }
+        t.push("\n")
+    }
+    t.push("\nground $ground step=1.6\n")
+    t.push(plain_paints())
+    if colors.len() <= 256 {
+        t.push("\n# No other color may be used.\n")
+        for i in 0..colors.len() { t.push("${if i % 12 == 0 { "${if i > 0 { "\n" } else { "" }}palette" } else { "" }} ${hex6(colors[i])}") }
+        t.push("\n")
+    }
+    let out = if o.out.is_empty() { "styles/$name.sprig" } else { o.out.clone() }
+    let _ = save(out, bytes_of(t))?
+    let text = "$out: ${made.len()} ramps from ${colors.len()} colors, ${if sheets { "no size, because these are whole sheets, so scale is a guess" } else { "sprites about $tall px tall" }}, ${if inked { "with a dark outline" } else { "without a dark outline" }}\n"
+    if half_clear > 0 { text.push("  $half_clear pixels are half see-through, which clean pixel art doesn't have\n") }
+    text.push("use it with: style $name\ncheck scale and camera in the file, because pictures can't tell them for sure\n")
+    Answer { text: move text, pictures: [] }
+}
+
+fn plain_paints() -> str {
+    let text = built_text("styles/plain") ?? ""
+    let out = ""
+    for line in text.split("\n") { if line.starts_with("paint ") { out.push("$line\n") } }
+    if out.is_empty() { "" } else { "\n$out" }
+}
+
+const KINDS: str = "prop person building tree effect"
+
+pub fn new_file(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
+    if o.files.len() != 1 { fail wrong("write it like: sprig new lantern --style forest --kind prop") }
+    let path = if o.files[0].ends_with(".sprig") { o.files[0].clone() } else { "${o.files[0]}.sprig" }
+    if is_there(path) { fail wrong("$path is already there, so I leave it alone") }
+    let style = if o.style.is_empty() { "plain" } else { o.style.clone() }
+    let kind = if o.kind.is_empty() { "prop" } else { o.kind.clone() }
+    let body = match kind {
+        "prop" => "let u = person        # so that it fits the people of this style\n\nparam width = .5\n\npart body {\n  box on=0,0,0 size=(width * u, .35 * u, .3 * u) round=(.02 * u) paint=brown\n}\npart band {\n  box on=(0, 0, .18 * u) size=(width * u + .03 * u, .38 * u, .05 * u) paint=steel\n}\n",
+        "person" => "use folk\n\nfolk_poses\nfolk hair=brown cut=swept shirt=red trousers=coal\n\n# Gear goes on the places that folk gives back: hand_r, hand_l, head, chest, hip, grip.\nlayer sword {\n  rod from=(hand_r - grip * .05 * k) to=(hand_r + grip * .5 * k) r=(.02 * k) r2=(.008 * k) paint=steel\n}\n",
+        "building" => "use building\n\nlet u = person / 1.8      # metres in every style\nhouse size=(5 * u, 6 * u) walls=(2.5 * u) roof=(2.2 * u) over=(.4 * u)\ndoor side=front at=(.6 * u)\nwindow side=front at=(-1.5 * u)\nchimney at=(-1 * u, 1.8 * u)\n",
+        "tree" => "use nature\n\ntree height=(2.6 * person) crown=(1.8 * person)\n",
+        "effect" => "pose burn frames=8 fps=10\nshadow no\n\npart flames {\n  fx fire at=(0, 0, 0) size=(.4 * person, .8 * person) color=fire\n  fx sparks at=(0, 0, .3 * person) size=(.35 * person, .7 * person) color=fire count=6\n}\n",
+        _ => fail wrong("there is no kind '$kind'${near_word(kind, KINDS.split(" "))}. Choose from: $KINDS"),
+    }
+    let _ = save(path, bytes_of("style $style\n$body"))?
+    Answer { text: "$path is ready. See it with: sprig look $path\n", pictures: [] }
+}

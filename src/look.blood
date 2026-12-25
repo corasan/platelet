@@ -21,6 +21,7 @@ pub struct Options {
     style: str = "",
     kind: str = "",
     alone: bool = false,
+    all_sides: bool = false,
 }
 
 pub fn Options.new() -> Options { Options { files: [], vary: [], sets: [], with: [] } }
@@ -125,11 +126,10 @@ fn take(file: u64, o: Options, pose: str, frame: u32, dir: u32) -> Take {
 
 fn ms_since(from: u64) -> str { fmt1((std.perf.now_ns() - from).to_f64() / 1000000.0) }
 
-pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    if o.files.len() == 0 { fail wrong("which file? Write: sprig look chest.sprig") }
-    if o.files.len() > 1 || o.vary.len() > 0 || o.seeds > 1 { return look_many(o)? }
-    let from = std.perf.now_ns()
-    let path = o.files[0].clone()
+/// All pictures that belong to a look at one asset, and where to find them.
+struct Shoot { v: Views, takes: Vec<Take>, fps: Vec<Pose>, own: u64, params: Vec<str>, style: str }
+
+fn shoot_all(o: Options, path: str) -> Shoot needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     let name = base_name(path)
     let files: Vec<Loaded> = [load(path)?]
     let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
@@ -172,6 +172,39 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         files.push(load(w)?)
     }
     v.all = develop(files, takes)?
+    Shoot { v: move v, takes: move takes, fps: move fps, own, params: plan.params.clone(), style: plan.style.name.clone() }
+}
+
+/// Only the defects, for one file or for all of them.
+pub fn check(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if o.files.len() == 0 { fail wrong("which files? Write: sprig check *.sprig") }
+    let from = std.perf.now_ns()
+    let text = ""
+    let bad: u32 = 0
+    let quiet = o.clone()
+    quiet.alone = true
+    for path in o.files {
+        let got = try shoot_all(quiet, path)
+        match got {
+            .Err(e) => { bad += 1; text.push("${e.file}:${e.line}: ${e.msg}\n") }
+            .Ok(s) => {
+                let notes = inspect(s.v.all, s.v.sides, s.v.poses, s.fps)
+                let n: u32 = 0
+                for note in notes { if !note.fact { n += 1; text.push("$path: ${note.msg}\n") } }
+                if n > 0 { bad += 1 }
+            }
+        }
+    }
+    text.push("${o.files.len()} files checked in ${ms_since(from)} ms, ${if bad == 0 { "all fine" } else { "$bad with something to look at" }}\n")
+    Answer { text: move text, pictures: [], ok: bad == 0 }
+}
+
+pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if o.files.len() == 0 { fail wrong("which file? Write: sprig look chest.sprig") }
+    if o.files.len() > 1 || o.vary.len() > 0 || o.seeds > 1 { return look_many(o)? }
+    let from = std.perf.now_ns()
+    let name = base_name(o.files[0])
+    let Shoot { v, takes, fps, own, params, style } = shoot_all(o, o.files[0])?
     let spent = ms_since(from)
     let main: view Done = v.all[0]
     let (l, u, r, d) = main.shot.bounds(false)
@@ -225,12 +258,13 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     let notes = inspect(v.all, v.sides, v.poses, fps)
     let n: u32 = 0
     for note in notes {
+        if note.fact { text.push("  ${note.msg}\n"); continue }
         n += 1
         if note.at is .Some(p) { v.spots.push(p); text.push("  [${v.spots.len()}] ${note.msg}\n") } else { text.push("  - ${note.msg}\n") }
     }
     if n == 0 { text.push("checks: all fine\n") }
-    if plan.params.len() > 0 { text.push("params: ${std.text.join(plan.params, " ")}\n") }
-    v.title = "$name   ${l + r}X${u + d} PX   ${plan.style.name}${if o.pose.is_empty() { "" } else { "   ${o.pose}" }}"
+    if params.len() > 0 { text.push("params: ${std.text.join(params, " ")}\n") }
+    v.title = "$name   ${l + r}X${u + d} PX   $style${if o.pose.is_empty() { "" } else { "   ${o.pose}" }}"
     let out = if o.out.is_empty() { "out/$name.look.png" } else { o.out.clone() }
     save_board(v.sheet(), out)?
     text.push("sheet: $out (${ms_since(from)} ms in all)\n")
@@ -249,7 +283,7 @@ fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> 
     let every: Vec<u64> = if sides.len() > 0 { [k for k in sides] } else { [0] }
     for n in hidden_parts(all, every) { notes.push(Note { msg: n.msg.clone(), at: .None }) }
     for i in 0..poses.len() {
-        for n in motion(fps[i].name, all, poses[i].frames, fps[i].fps, fps[i].loops) { notes.push(Note { msg: n.msg.clone(), at: .None }) }
+        for n in motion(fps[i].name, all, poses[i].frames, fps[i].fps, fps[i].loops) { notes.push(Note { msg: n.msg.clone(), at: .None, fact: n.fact }) }
     }
     notes
 }

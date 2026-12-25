@@ -27,3 +27,13 @@ ramp gold #1e1006 #533515 #865c24 #bb8c41 #dfb65f #f7e4a8
 ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
 
 ground green step=1.6
+
+# Paints that the kits use when nobody names another one.
+paint planks_old = planks color=brown
+paint cobble = stone color=grey
+paint iron = metal color=steel base=1.4 rough=.3
+paint brass = metal color=gold base=1.6
+paint bark = wood color=brown base=.9 rough=.8
+paint needles = plain color=green base=.6 span=2.6
+paint foliage = plain color=green base=1 span=3.2
+paint glowglass = glow color=fire base=3.6

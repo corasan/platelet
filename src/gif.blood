@@ -1,0 +1,165 @@
+/// Animated GIFs, to show a motion to somebody.
+namespace sprig
+
+struct Bits { out: Vec<u8>, block: Vec<u8>, hold: u32, count: u32 }
+
+fn Bits.put(mut b: Bits, code: u32, size: u32) {
+    b.hold |= code << b.count
+    b.count += size
+    while b.count >= 8 { b.byte((b.hold & 255).to_u8()); b.hold >>= 8; b.count -= 8 }
+}
+
+fn Bits.byte(mut b: Bits, v: u8) {
+    b.block.push(v)
+    if b.block.len() == 255 { b.flush() }
+}
+
+fn Bits.flush(mut b: Bits) {
+    if b.block.len() == 0 { return }
+    b.out.push(b.block.len().to_u8())
+    for v in b.block { b.out.push(v) }
+    b.block.clear()
+}
+
+fn put16(mut b: Vec<u8>, v: u32) { b.push((v & 255).to_u8()); b.push((v >> 8 & 255).to_u8()) }
+
+/// LZW: every run of pixels that came before gets a short number.
+fn squeeze(pixels: [u8], move out: Vec<u8>) -> Vec<u8> {
+    let b = Bits { out: move out, block: [], hold: 0, count: 0 }
+    // next[run * 256 + color] is the number of the longer run, or 0.
+    let next: Vec<u16> = Vec.filled(4096 * 256, 0)
+    let touched: Vec<u32> = []
+    let size: u32 = 9
+    let free: u32 = 258
+    b.put(256, size)
+    let run = pixels[0].to_u32()
+    for i in 1..pixels.len() {
+        let key = run * 256 + pixels[i].to_u32()
+        let longer = next[key.to_u64()].to_u32()
+        if longer != 0 { run = longer; continue }
+        b.put(run, size)
+        if free < 4096 {
+            next[key.to_u64()] = free.to_u16()
+            touched.push(key)
+            if free >= 1u32 << size && size < 12 { size += 1 }
+            free += 1
+        } else {
+            b.put(256, size)
+            for t in touched { next[t.to_u64()] = 0 }
+            touched.clear()
+            size = 9
+            free = 258
+        }
+        run = pixels[i].to_u32()
+    }
+    b.put(run, size)
+    b.put(257, size)
+    if b.count > 0 { b.byte((b.hold & 255).to_u8()) }
+    b.flush()
+    let Bits { out: done, .. } = move b
+    done.push(0)
+    done
+}
+
+pub fn gif_of(frames: [Board], fps: f32) -> Vec<u8> {
+    let w = frames[0].w
+    let h = frames[0].h
+    // One palette for all frames. The most common colors come first.
+    let ids: Map<u32, u32> = Map.new()
+    let colors: Vec<u32> = []
+    let counts: Vec<u32> = []
+    for f in frames {
+        for c in f.rgb {
+            match ids.lookup(c) {
+                .Some(i) => counts[i.to_u64()] += 1,
+                .None => { ids.insert(c, colors.len().to_u32()); colors.push(c); counts.push(1) }
+            }
+        }
+    }
+    let order: Vec<u64> = [i for i in 0..colors.len()]
+    order.sort_by() { a, b => counts[b].cmp(counts[a]) }
+    let used = std.num.min(order.len(), 256)
+    let pick: Vec<u8> = Vec.filled(colors.len(), 0)
+    for k in 0..order.len() {
+        if k < used { pick[order[k]] = k.to_u8(); continue }
+        let least: i32 = 1000000000
+        for j in 0..used {
+            let d = color_gap(colors[order[j]], colors[order[k]])
+            if d < least { least = d; pick[order[k]] = j.to_u8() }
+        }
+    }
+    let out: Vec<u8> = bytes_of("GIF89a")
+    put16(mut out, w)
+    put16(mut out, h)
+    out.push(247)
+    out.push(0)
+    out.push(0)
+    for k in 0..256u64 {
+        let c = if k < used { colors[order[k]] } else { 0 }
+        out.push((c >> 16 & 255).to_u8())
+        out.push((c >> 8 & 255).to_u8())
+        out.push((c & 255).to_u8())
+    }
+    for v in [33u8, 255, 11] { out.push(v) }
+    for v in bytes_of("NETSCAPE2.0") { out.push(v) }
+    for v in [3u8, 1, 0, 0, 0] { out.push(v) }
+    for f in frames {
+        for v in [33u8, 249, 4, 4] { out.push(v) }
+        put16(mut out, (100.0 / fps.max(1.0)).round().to_u32())
+        for v in [0u8, 0, 44, 0, 0, 0, 0] { out.push(v) }
+        put16(mut out, w)
+        put16(mut out, h)
+        out.push(0)
+        out.push(8)
+        let pixels: Vec<u8> = [pick[(ids.lookup(c) ?? 0).to_u64()] for c in f.rgb]
+        out = squeeze(pixels, move out)
+    }
+    out.push(59)
+    out
+}
+
+pub fn color_gap(a: u32, b: u32) -> i32 {
+    let dr = (a >> 16 & 255).to_i32() - (b >> 16 & 255).to_i32()
+    let dg = (a >> 8 & 255).to_i32() - (b >> 8 & 255).to_i32()
+    let db = (a & 255).to_i32() - (b & 255).to_i32()
+    dr * dr * 3 + dg * dg * 5 + db * db * 2
+}
+
+/// One animation, from one side or from all of them at once.
+pub fn gif(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    if o.files.len() != 1 { fail wrong("one file, please. Write: sprig gif villager.sprig --pose walk") }
+    let from = std.perf.now_ns()
+    let files: Vec<Loaded> = [load(o.files[0])?]
+    let name = base_name(o.files[0])
+    let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    let which: Option<u64> = .None
+    let known: Vec<str> = []
+    for i in 0..plan.poses.len() {
+        known.push(plan.poses[i].name.clone())
+        if which is .None && (if o.pose.is_empty() { plan.poses[i].frames > 2 } else { plan.poses[i].name == o.pose }) { which = .Some(i) }
+    }
+    if which is .None && o.pose.is_empty() && known.len() > 0 { which = .Some(0) }
+    let .Some(k) = which else {
+        fail wrong(if known.len() == 0 { "$name has no poses. Add one: pose burn frames=8" } else { "$name has no pose '${o.pose}'${near_word(o.pose, known)}. It has: ${std.text.join(known, " ")}" })
+    }
+    let pose = plan.poses[k].name.clone()
+    let n = plan.poses[k].frames.to_u64()
+    let sides: Vec<u32> = if o.all_sides { plan.sides() } else { [o.dir ?? plan.front()] }
+    let takes: Vec<Take> = []
+    for d in sides { for f in 0..n.to_u32() { takes.push(take(0, o, pose, f, d)) } }
+    let all = develop(files, takes)?
+    let every: Vec<u64> = [i for i in 0..all.len()]
+    let (w, h) = widest(all, every)
+    let zoom = if o.zoom > 0 { std.num.min(o.zoom, 12) } else { fit(w * std.num.min(sides.len(), 4).to_i32(), h, 720, 360, 6) }
+    let boards = lined_up(all, every, zoom)
+    let frames: Vec<Board> = []
+    for f in 0..n {
+        let row: Vec<Board> = []
+        for s in 0..sides.len() { row.push(boards[s * n + f].clone()) }
+        frames.push(row_of(row, [], 4))
+    }
+    let out = if o.out.is_empty() { "out/$name.$pose.gif" } else { o.out.clone() }
+    let bytes = gif_of(frames, plan.poses[k].fps)
+    let _ = save(out, bytes)?
+    Answer { text: "$out: $pose, $n frames at ${fmt1(plan.poses[k].fps.to_f64())} fps, ${frames[0].w}x${frames[0].h} px, ${bytes.len() / 1024} KB, in ${ms_since(from)} ms\n", pictures: [out.clone()] }
+}

@@ -63,7 +63,7 @@ def folk(
   let s = going ? sin(t * 360) : 0
   let c = going ? cos(t * 360) : 0
   let u = t
-  let step = pose == run ? 46 : 35.5
+  let stride = pose == run ? .20 : .157
   let breath = pose == idle ? frame % 2 : 0
   let bob = going ? .022 * abs(c) : -.009 * breath
   let down = pose == swing ? track(u, [.03, .05, .07]) : 0
@@ -85,11 +85,15 @@ def folk(
     # --- Legs ---
     for sd in [-1, 1] {
       let which = sd < 0 ? r : l
-      let a = going ? sd * s * step : sd * fore
-      let up = going ? max(0, sd * c) * (pose == run ? .11 : .075) : 0
+      # First half of a step: the foot stands, so it moves back as evenly as the ground does.
+      # Second half: it swings to the front through the air.
+      let p = (t - sd * .25) % 1
+      let q = max(p * 2 - 1, 0)
+      let ahead = !going ? sin(sd * fore) * .27 : p < .5 ? stride * (1 - 4 * p) : stride * (2 * smooth(q) - 1)
+      let up = going ? sin(q * 180) * (pose == run ? .11 : .07) : 0
       let wide = going ? .070 : pose == swing ? .092 : .082
       let top = (0, sd * .064, hip_z)
-      let foot = reach(top, (sin(a) * .27, sd * wide, .045 + up), .25)
+      let foot = reach(top, (ahead, sd * wide, .045 + up), .25)
       let joint = knee(top, foot, .126, (1, sd * .2, 0))
       part "leg_$which" {
         rod from=top to=joint r=.058 r2=.050 paint=p_legs
@@ -218,13 +222,13 @@ def folk(
 def folk_face(eyes, skin, beard, tiny) {
   key K=[ink,0] W=[steel,5] B=[eyes,2] D=[skin,2] M=[skin,1]
   if tiny {
-    if dir == s { stamp face on=head x=-3 {
+    if dir == s { stamp face on=head x=-3 y=1 {
       | K...K
     } }
-    if dir == se || dir == sw { stamp face on=head x=-1 flip=(dir == sw) {
+    if dir == se || dir == sw { stamp face on=head x=-1 y=1 flip=(dir == sw) {
       | K..K
     } }
-    if dir == e || dir == w { stamp face on=head x=2 flip=(dir == w) {
+    if dir == e || dir == w { stamp face on=head x=2 y=1 flip=(dir == w) {
       | K
     } }
   } else {
@@ -257,7 +261,7 @@ def folk_face(eyes, skin, beard, tiny) {
       if dir == se || dir == sw { stamp mouth on=head x=1 y=7 flip=(dir == sw) {
         | MMM
       } }
-      if dir == e || dir == w { stamp mouth on=head x=6 y=7 flip=(dir == w) {
+      if dir == e || dir == w { stamp mouth on=head x=5 y=7 flip=(dir == w) {
         | MM
       } }
     }

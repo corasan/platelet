@@ -1,0 +1,126 @@
+/// A small reader for JSON, for the messages of the MCP server.
+namespace sprig
+
+/// Values lie in one list and point at each other by number.
+pub struct Json { nodes: Vec<JNode> }
+
+@derive(Copy, Eq)
+pub enum JKind { Null, Flag, Num, Text, List, Map }
+
+pub struct JNode { kind: JKind, text: str, num: f64, keys: Vec<str>, kids: Vec<u64> }
+
+pub fn Json.read(text: str) -> Json fails { Oops } {
+    let j = Json { nodes: [] }
+    let at: u64 = 0
+    let b: [u8] = text
+    let _ = j.value(text, b, mut at, 0)?
+    j
+}
+
+fn skip_white(b: [u8], mut at: u64) { while at < b.len() && (b[at] == ' ' || b[at] == '\n' || b[at] == '\r' || b[at] == '\t') { at += 1 } }
+
+/// Answers the number of the value. Kids come before their parent, so the last one is the whole.
+fn Json.value(mut j: Json, src: str, b: [u8], mut at: u64, depth: u32) -> u64 fails { Oops } {
+    skip_white(b, mut at)
+    if at >= b.len() || depth > 60 { fail wrong("this JSON is broken") }
+    let c = b[at]
+    let node = JNode { kind: .Null, text: "", num: 0.0, keys: [], kids: [] }
+    if c == '{' || c == '[' {
+        let end: u8 = if c == '{' { '}' } else { ']' }
+        node.kind = if c == '{' { .Map } else { .List }
+        at += 1
+        loop {
+            skip_white(b, mut at)
+            if at >= b.len() { fail wrong("this JSON is broken") }
+            if b[at] == end { at += 1; break }
+            if b[at] == ',' { at += 1; continue }
+            if c == '{' {
+                node.keys.push(json_text(src, b, mut at)?)
+                skip_white(b, mut at)
+                if at >= b.len() || b[at] != ':' { fail wrong("this JSON is broken") }
+                at += 1
+            }
+            node.kids.push(j.value(src, b, mut at, depth + 1)?)
+        }
+    } else if c == '"' {
+        node.kind = .Text
+        node.text = json_text(src, b, mut at)?
+    } else {
+        let from = at
+        while at < b.len() && b[at] != ',' && b[at] != '}' && b[at] != ']' && b[at] != ' ' && b[at] != '\n' && b[at] != '\r' { at += 1 }
+        node.text = src[from..at].clone()
+        if node.text == "true" || node.text == "false" { node.kind = .Flag; node.num = if node.text == "true" { 1.0 } else { 0.0 } }
+        else if node.text != "null" {
+            node.kind = .Num
+            node.num = std.num.parse_f64(node.text) catch { _ => fail wrong("this JSON is broken") }
+        }
+    }
+    j.nodes.push(move node)
+    j.nodes.len() - 1
+}
+
+fn json_text(src: str, b: [u8], mut at: u64) -> str fails { Oops } {
+    if at >= b.len() || b[at] != '"' { fail wrong("this JSON is broken") }
+    at += 1
+    let out = ""
+    loop {
+        let from = at
+        while at < b.len() && b[at] != '"' && b[at] != '\\' { at += 1 }
+        out.push(src[from..at])
+        if at + 1 > b.len() { fail wrong("this JSON is broken") }
+        if at >= b.len() { fail wrong("this JSON is broken") }
+        if b[at] == '"' { at += 1; return out }
+        if at + 1 >= b.len() { fail wrong("this JSON is broken") }
+        let e = b[at + 1]
+        at += 2
+        match e {
+            'n' => out.push("\n"),
+            't' => out.push("\t"),
+            'r' => out.push("\r"),
+            'b' | 'f' => {}
+            'u' => {
+                let v: u32 = 0
+                for k in 0..4u64 {
+                    if at + k >= b.len() { fail wrong("this JSON is broken") }
+                    let .Some(d) = hex_digit(b[at + k]) else { fail wrong("this JSON is broken") }
+                    v = v * 16 + d
+                }
+                at += 4
+                let bytes: Vec<u8> = if v < 128 { [v.to_u8()] }
+                    else if v < 2048 { [(192 | v >> 6).to_u8(), (128 | v & 63).to_u8()] }
+                    else { [(224 | v >> 12).to_u8(), (128 | v >> 6 & 63).to_u8(), (128 | v & 63).to_u8()] }
+                match try std.bytes.to_str(bytes) { .Ok(t) => out.push(t), .Err(_) => out.push("?") }
+            }
+            _ => out.push(src[at - 1..at]),
+        }
+    }
+}
+
+pub fn Json.root(j: Json) -> u64 { j.nodes.len() - 1 }
+
+pub fn Json.get(j: Json, at: u64, key: str) -> Option<u64> {
+    for i in 0..j.nodes[at].keys.len() { if j.nodes[at].keys[i] == key { return .Some(j.nodes[at].kids[i]) } }
+    .None
+}
+
+/// Text or a number, as text.
+pub fn Json.word(j: Json, at: u64, key: str) -> Option<str> {
+    let .Some(i) = j.get(at, key) else { return .None }
+    if j.nodes[i].kind == .Null { .None } else { .Some(j.nodes[i].text.clone()) }
+}
+
+pub fn json_quote(text: str) -> str {
+    let b: [u8] = text
+    let out = "\""
+    let from: u64 = 0
+    for i in 0..b.len() {
+        let c = b[i]
+        if c >= 32 && c != '"' && c != '\\' { continue }
+        out.push(text[from..i])
+        out.push(match c { '"' => "\\\"", '\\' => "\\\\", '\n' => "\\n", '\t' => "\\t", _ => " " })
+        from = i + 1
+    }
+    out.push(text[from..b.len()])
+    out.push("\"")
+    out
+}

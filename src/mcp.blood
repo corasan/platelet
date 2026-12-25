@@ -1,0 +1,107 @@
+/// The same commands for agents that speak MCP: one JSON message in each line. Pictures come back
+/// inside the answer, so an agent sees its work without opening a file.
+namespace sprig
+
+const TOOLS: str = r##"[
+{"name":"look","description":"Draws one pixel art asset and returns ONE picture with everything: enlarged, in the game at real size next to a person, at night, as a silhouette, all sides, every animation frame, and what changed since the last look. Also names defects and where they are. Pass text to write the file first, so that one call edits and shows. Takes milliseconds: call it after every small change. Several files give a line-up. vary (name=a,b,c) or seeds shows tries side by side for the user to choose from.","inputSchema":{"type":"object","properties":{"file":{"type":"string","description":"Path of a .sprig file. Several paths with spaces between them make a line-up"},"text":{"type":"string","description":"New content for the file. It is saved before the look"},"pose":{"type":"string"},"dir":{"type":"string","enum":["s","sw","w","nw","n","ne","e","se"]},"set":{"type":"string","description":"Params, like: height=2 color=red"},"vary":{"type":"string","description":"One param with several values, like: roof=red,blue,thatch"},"seeds":{"type":"number"},"with":{"type":"string","description":"Another .sprig file to put beside it"}},"required":["file"]}},
+{"name":"gif","description":"Makes an animated GIF to show to the user. Returns its path.","inputSchema":{"type":"object","properties":{"file":{"type":"string"},"pose":{"type":"string"},"dir":{"type":"string","description":"A side, or: all"},"zoom":{"type":"number"}},"required":["file"]}},
+{"name":"check","description":"Lists only the defects of one or more files: stray pixels, hidden eyes, floating parts, sliding feet, loops that jump, weak contrast. Paths with spaces between them.","inputSchema":{"type":"object","properties":{"file":{"type":"string"}},"required":["file"]}},
+{"name":"export","description":"Writes what a game loads. to: godot (SpriteFrames, normal map and a scene), atlas (one sheet for all assets), relight (sun, sky and shadow apart), png (sheet and JSON). Files that did not change are left alone.","inputSchema":{"type":"object","properties":{"file":{"type":"string"},"to":{"type":"string","enum":["godot","atlas","sunlit","png"]},"out":{"type":"string","description":"Folder"}},"required":["file","to","out"]}},
+{"name":"learn","description":"Makes a style file from PNG sprites of a game: color ramps, size and outline.","inputSchema":{"type":"object","properties":{"name":{"type":"string"},"pictures":{"type":"string","description":"PNG paths with spaces between them"}},"required":["name","pictures"]}},
+{"name":"guide","description":"The whole language on one page: shapes, materials, kits, poses, effects. Read it once before you write a file.","inputSchema":{"type":"object","properties":{}}}
+]"##
+
+pub fn serve() needs { std.sys.Stdio, std.sys.Fs, std.tasks.Tasks } {
+    let hold: Vec<u8> = []
+    let from: u64 = 0
+    loop {
+        // One line at a time, however the input is cut.
+        let all: [u8] = hold
+        let end: Option<u64> = .None
+        for i in from..all.len() { if all[i] == '\n' { end = .Some(i); break } }
+        if end is .Some(e) {
+            let line = std.bytes.to_str(all[from..e]) catch { _ => "" }
+            from = e + 1
+            if !line.trim().is_empty() {
+                let reply = answer(line)
+                if !reply.is_empty() { std.sys.Stdio.write_out("$reply\n") catch { _ => return } }
+            }
+            continue
+        }
+        if from > 0 {
+            let rest: Vec<u8> = []
+            for i in from..all.len() { rest.push(all[i]) }
+            hold = move rest
+            from = 0
+        }
+        let chunk: std.bytes.Bytes = std.bytes.Bytes.new()
+        let n = std.sys.Stdio.read_in(mut chunk) catch { _ => return }
+        if n == 0 { return }
+        let fresh: [u8] = chunk
+        for c in fresh { hold.push(c) }
+    }
+}
+
+fn reply_to(id: str, result: str) -> str { "{\"jsonrpc\":\"2.0\",\"id\":$id,\"result\":$result}" }
+
+pub fn answer(line: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
+    let j = Json.read(line) catch { _ => return "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"this is not JSON\"}}" }
+    let root = j.root()
+    let .Some(at) = j.get(root, "id") else { return "" }
+    let id = if j.nodes[at].kind == .Text { json_quote(j.nodes[at].text) } else { j.nodes[at].text.clone() }
+    let method = j.word(root, "method") ?? ""
+    let params = j.get(root, "params") ?? root
+    match method {
+        "initialize" => {
+            let version = j.word(params, "protocolVersion") ?? "2025-06-18"
+            reply_to(id, "{\"protocolVersion\":${json_quote(version)},\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sprig\",\"version\":\"0.1.0\"},\"instructions\":\"Draws pixel art from small text files. Read guide once, then call look after every change: it takes milliseconds and shows everything in one picture. Show the user the sheets and GIFs often.\"}")
+        }
+        "ping" => reply_to(id, "{}"),
+        "tools/list" => {
+            let flat = ""
+            for part in TOOLS.split("\n") { flat.push(part) }
+            reply_to(id, "{\"tools\":$flat}")
+        }
+        "tools/call" => {
+            let name = j.word(params, "name") ?? ""
+            let args = j.get(params, "arguments") ?? params
+            match try call_tool(j, name, args) {
+                .Ok(a) => reply_to(id, content_of(a)),
+                .Err(e) => {
+                    let place = if e.file.is_empty() { "" } else { "${e.file}:${e.line}: " }
+                    reply_to(id, "{\"content\":[{\"type\":\"text\",\"text\":${json_quote("$place${e.msg}")}}],\"isError\":true}")
+                }
+            }
+        }
+        _ => "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32601,\"message\":\"there is no method ${method}\"}}",
+    }
+}
+
+fn content_of(a: Answer) -> str needs { std.sys.Fs } {
+    let out = "{\"content\":[{\"type\":\"text\",\"text\":${json_quote(a.text)}}"
+    for p in a.pictures {
+        if !p.ends_with(".png") { continue }
+        let bytes = std.sys.Fs.read(p) catch { _ => continue }
+        out.push(",{\"type\":\"image\",\"mimeType\":\"image/png\",\"data\":\"${std.enc.base64_str(bytes, std.enc.Base64.Standard)}\"}")
+    }
+    out.push("]}")
+    out
+}
+
+fn call_tool(j: Json, name: str, args: u64) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let list: Vec<str> = [name.clone()]
+    if j.word(args, "name") is .Some(n) && name == "learn" { list.push(n) }
+    for key in ["file", "pictures"] {
+        if j.word(args, key) is .Some(v) { for w in words_of(v) { list.push(w.clone()) } }
+    }
+    if j.word(args, "text") is .Some(t) {
+        if list.len() != 2 { fail wrong("text needs exactly one file") }
+        if !list[1].ends_with(".sprig") { fail wrong("I only write files that end with .sprig") }
+        let _ = save(list[1], bytes_of(t))?
+    }
+    if j.word(args, "set") is .Some(v) { for w in words_of(v) { list.push("--set"); list.push(w.clone()) } }
+    for key in ["pose", "dir", "vary", "seeds", "zoom", "with", "to", "out"] {
+        if j.word(args, key) is .Some(v) { if !v.is_empty() { list.push("--$key"); list.push(v) } }
+    }
+    run(list)?
+}

@@ -5,6 +5,8 @@ pub struct Note {
     msg: str,
     /// The place in the main picture, counted from the anchor.
     at: Option<(i32, i32)>,
+    /// Good to know, but nothing to repair.
+    fact: bool = false,
 }
 
 fn note(msg: str) -> Note { Note { msg: msg.clone(), at: .None } }
@@ -85,8 +87,10 @@ pub fn Done.contrast(d: Done) -> Option<Note> {
     let g = s.ground_color(s.ground_step, false)
     let same: u32 = 0
     let all: u32 = 0
+    let drawn = false
     for i in 0..d.shot.argb.len() {
         let c = d.shot.argb[i]
+        if c != 0 { drawn = true }
         if c == 0 || d.shot.frame.px[i].flags & (RIM | SPARK) != 0 { continue }
         all += 1
         let dr = (c >> 16 & 255).to_i32() - (g >> 16 & 255).to_i32()
@@ -94,7 +98,8 @@ pub fn Done.contrast(d: Done) -> Option<Note> {
         let db = (c & 255).to_i32() - (g & 255).to_i32()
         if dr * dr * 3 + dg * dg * 5 + db * db * 2 < 4200 { same += 1 }
     }
-    if all == 0 { return .Some(note("the picture is empty")) }
+    if !drawn { return .Some(note("the picture is empty")) }
+    if all == 0 { return .None }
     if same * 100 / all >= 40 { .Some(note("${same * 100 / all}% of it has nearly the color of the ground '${s.ramps[s.ground.to_u64()].name}', so it is hard to see. Use another ramp, or base= one step up or down")) } else { .None }
 }
 
@@ -220,7 +225,8 @@ pub fn motion(name: str, all: [Done], pick: [u64], fps: f32, loops: bool) -> Vec
             if m >= next.marks.len() || m >= now.marks.len() { continue }
             let a = now.marks[m].raw
             let b = next.marks[m].raw
-            if a.z * scale < 1.6 && b.z * scale < 1.6 {
+            let low = (1.6 / scale).min(0.02 * s.style.person)
+            if a.z < low && b.z < low {
                 let step = v3((b.x - a.x) * scale, (b.y - a.y) * scale, 0.0)
                 slides.push((s.marks[m].name.clone(), i, step))
                 speed.push(step.len())
@@ -241,7 +247,7 @@ pub fn motion(name: str, all: [Done], pick: [u64], fps: f32, loops: bool) -> Vec
             if off > worst { worst = off; text = "$name: $foot slides ${fmt1(off.to_f64())} px between frame $i and ${(i + 1) % n}" }
         }
         if !text.is_empty() { out.push(note(text)) }
-        if usual > 0.5 { out.push(note("$name fits a speed of ${fmt1((usual / scale * fps).to_f64())} units per second in the game (${fmt1((usual * fps).to_f64())} px on flat ground)")) }
+        if usual > 0.5 { out.push(Note { fact: true, at: .None, msg: "$name fits a speed of ${fmt1((usual / scale * fps).to_f64())} units per second in the game (${fmt1((usual * fps).to_f64())} px on flat ground)" }) }
     }
     out
 }
