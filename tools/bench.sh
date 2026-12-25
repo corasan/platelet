@@ -4,13 +4,13 @@
 cd "$(dirname "$0")/.."
 python3 - <<'P'
 import os, re, subprocess, time
-SPRIG = os.path.abspath("build/sprig")
-PERSON = "/tmp/bench_person.sprig"
+PLATELET = os.path.abspath("build/platelet")
+PERSON = "/tmp/bench_person.platelet"
 text = "style forest\nuse folk\nfolk_poses\nfolk hair=blond cut=long shirt=moss trousers=leather\n"
 open(PERSON, "w").write(text)
 rows = [
-    ("look at a prop (chest)", ["look", "examples/chest.sprig"]),
-    ("look at a house (cottage)", ["look", "examples/cottage.sprig"]),
+    ("look at a prop (chest)", ["look", "examples/chest.platelet"]),
+    ("look at a house (cottage)", ["look", "examples/cottage.platelet"]),
     ("change the hair, see 8 sides and 4 poses", None),
     ("change the hair, export all 272 sprites", "export"),
     ("GIF of a walk from 8 sides", ["gif", PERSON, "--pose", "walk", "--dir", "all"]),
@@ -18,7 +18,7 @@ rows = [
 ]
 def run(args, one):
     start = time.perf_counter()
-    subprocess.run((["taskset", "-c", "0"] if one else []) + [SPRIG] + args, capture_output=True)
+    subprocess.run((["taskset", "-c", "0"] if one else []) + [PLATELET] + args, capture_output=True)
     return (time.perf_counter() - start) * 1000
 print(f"{'':44}{'all cores':>12}{'one core':>12}")
 for name, args in rows:

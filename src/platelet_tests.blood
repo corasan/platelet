@@ -1,5 +1,5 @@
 /// What an agent or a game relies on. Files live in memory, so nothing is left behind.
-namespace sprig
+namespace platelet
 
 const LAMP: str = "style forest\nparam tall = .9\npart post { box on=(0, 0, 0) size=(.1, .1, tall) paint=wood }\npart top { ball at=(0, 0, tall) r=.12 paint=glowglass }\n"
 
@@ -14,18 +14,18 @@ fn say(words: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
 }
 
 fn pixels_of(text: str, dir: u32) -> Vec<u32> needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    one_shot(load_text("t.sprig", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, NONE)?.shot.argb.clone()
+    one_shot(load_text("t.platelet", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, NONE)?.shot.argb.clone()
 }
 
 test "every example of the guide can be drawn" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        let parts = (built_text("docs/guide") ?? "").split("```sprig\n")
+        let parts = (built_text("docs/guide") ?? "").split("```platelet\n")
         let n: u64 = 0
         let bad = ""
         for i in 1..parts.len() {
             let body = parts[i].split("```")[0].clone()
-            put("guide$i.sprig", body)
-            let said = say("look guide$i.sprig")
+            put("guide$i.platelet", body)
+            let said = say("look guide$i.platelet")
             if !said.contains("sheet: ") { bad.push("example $i: $said\n") }
             n += 1
         }
@@ -40,7 +40,7 @@ test "every built-in kind of new file can be drawn in every style without a defe
         for style in ["forest", "sunlit", "plain"] {
             for kind in KINDS.split(" ") {
                 assert say("new $kind-$style --style $style --kind $kind").contains("is ready")
-                let said = say("check $kind-$style.sprig")
+                let said = say("check $kind-$style.platelet")
                 if !said.contains("all fine") { bad.push("$style $kind: $said\n") }
             }
         }
@@ -50,24 +50,24 @@ test "every built-in kind of new file can be drawn in every style without a defe
 
 test "a mistake is named with its line and the word that was meant" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        put("a.sprig", "style forest\nbox on=0,0,0 size=.4 paint=cobbl\n")
-        let said = say("look a.sprig")
-        assert said.contains("a.sprig:2: ")
+        put("a.platelet", "style forest\nbox on=0,0,0 size=.4 paint=cobbl\n")
+        let said = say("look a.platelet")
+        assert said.contains("a.platelet:2: ")
         assert said.contains("did you mean 'cobble'?")
-        put("b.sprig", "style forst\n")
-        assert say("look b.sprig").contains("did you mean 'forest'?")
-        assert say("lok a.sprig").contains("did you mean 'look'?")
-        put("c.sprig", "style plain\nbox on=0,0,0 size=.4 colr=red\n")
-        assert say("look c.sprig").contains("c.sprig:2: ")
+        put("b.platelet", "style forst\n")
+        assert say("look b.platelet").contains("did you mean 'forest'?")
+        assert say("lok a.platelet").contains("did you mean 'look'?")
+        put("c.platelet", "style plain\nbox on=0,0,0 size=.4 colr=red\n")
+        assert say("look c.platelet").contains("c.platelet:2: ")
     }
 }
 
 test "a file that never ends is stopped" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        put("a.sprig", "style plain\ndef again(x) { again x=(x + 1) }\nagain x=1\n")
-        assert say("look a.sprig").contains("a.sprig:")
-        put("b.sprig", "style plain\nfor i in 0..90000 { for k in 0..90000 { let a = k } }\n")
-        assert say("look b.sprig").contains("b.sprig:")
+        put("a.platelet", "style plain\ndef again(x) { again x=(x + 1) }\nagain x=1\n")
+        assert say("look a.platelet").contains("a.platelet:")
+        put("b.platelet", "style plain\nfor i in 0..90000 { for k in 0..90000 { let a = k } }\n")
+        assert say("look b.platelet").contains("b.platelet:")
     }
 }
 
@@ -75,18 +75,18 @@ test "the same file gives the same pixels, and a param changes them" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         let a = pixels_of(LAMP, 1)?
         assert a == pixels_of(LAMP, 1)?
-        put("lamp.sprig", LAMP)
-        let first = say("look lamp.sprig")
+        put("lamp.platelet", LAMP)
+        let first = say("look lamp.platelet")
         assert !first.contains("changed in")
-        assert say("look lamp.sprig").contains("nothing changed") || !say("look lamp.sprig").contains("changed in")
+        assert say("look lamp.platelet").contains("nothing changed") || !say("look lamp.platelet").contains("changed in")
 
-        assert say("look lamp.sprig --set tall=1.4").contains("changed in 1")
+        assert say("look lamp.platelet --set tall=1.4").contains("changed in 1")
     }
 }
 
 test "a style with a palette shows only its own colors" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        let l = load_text("t.sprig", "style sunlit\nuse building\nhouse size=(4, 4) wall=lime top=tiles\ndoor side=front\nball at=(3, 0, .5) r=.4 paint=#ff00ff\n")?
+        let l = load_text("t.platelet", "style sunlit\nuse building\nhouse size=(4, 4) wall=lime top=tiles\ndoor side=front\nball at=(3, 0, .5) r=.4 paint=#ff00ff\n")?
         let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 1, seed: 0, sets: [], label: "" }, NONE)?
         assert d.scene.style.palette.len() > 100
         let seen: Map<u32, bool> = Map.new()
@@ -98,43 +98,43 @@ test "a style with a palette shows only its own colors" {
 test "a reference shows where an asset is too empty" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         // The same wall, once out of stones and once bare.
-        put("full.sprig", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=rubble }\n")
-        put("bare.sprig", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=stone }\n")
-        let _ = run(["export", "full.sprig", "--to", "relight", "--out", "art"])?
-        let same = say("look full.sprig --like art/full")
+        put("full.platelet", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=rubble }\n")
+        put("bare.platelet", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=stone }\n")
+        let _ = run(["export", "full.platelet", "--to", "relight", "--out", "art"])?
+        let same = say("look full.platelet --like art/full")
         assert same.contains("fine detail") && same.contains("alike")
         assert !same.contains("less than theirs")
-        let bare = say("look bare.sprig --like art/full")
+        let bare = say("look bare.platelet --like art/full")
         assert bare.contains("less than theirs: divide large faces")
         assert bare.contains("'wall' has")
-        let lost = say("look bare.sprig --like art/nothing.png")
+        let lost = say("look bare.platelet --like art/nothing.png")
         assert lost.contains("I can't read art/nothing.png")
     }
 }
 
 test "hidden eyes and stray pixels are found, with their line" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        put("a.sprig", "style forest\npart head { ball at=(0, 0, .5) r=.25 paint=skin }\npart hat { ball at=(.1, 0, .55) r=.3 paint=red }\nkey K=[ink, 0]\nstamp eyes on=head at=(.2, 0, .5) {\n  | K..K\n}\n")
-        let said = say("check a.sprig")
+        put("a.platelet", "style forest\npart head { ball at=(0, 0, .5) r=.25 paint=skin }\npart hat { ball at=(.1, 0, .55) r=.3 paint=red }\nkey K=[ink, 0]\nstamp eyes on=head at=(.2, 0, .5) {\n  | K..K\n}\n")
+        let said = say("check a.platelet")
         assert said.contains("'eyes' (line 5)")
         assert said.contains("hidden by hat")
-        assert !run(["check", "a.sprig"])?.ok
+        assert !run(["check", "a.platelet"])?.ok
     }
 }
 
 test "a second export writes nothing, and an atlas keeps the other sheets" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        put("lamp.sprig", LAMP)
+        put("lamp.platelet", LAMP)
         let bad = ""
         for to in ["godot", "atlas", "relight", "png"] {
-            put("lamp.sprig", if to == "relight" { "style sunlit\nbox on=0,0,0 size=1 paint=boards\n" } else { LAMP })
-            let _ = say("export lamp.sprig --to $to --out x/$to")
-            let again = say("export lamp.sprig --to $to --out x/$to")
+            put("lamp.platelet", if to == "relight" { "style sunlit\nbox on=0,0,0 size=1 paint=boards\n" } else { LAMP })
+            let _ = say("export lamp.platelet --to $to --out x/$to")
+            let again = say("export lamp.platelet --to $to --out x/$to")
             if !again.contains("up to date") { bad.push("$to: $again\n") }
         }
         assert bad == ""
-        put("other.sprig", LAMP)
-        let _ = say("export other.sprig --to atlas --out x/atlas")
+        put("other.platelet", LAMP)
+        let _ = say("export other.platelet --to atlas --out x/atlas")
         let table = with_entry("{\"a\":{\"b\":[1,2]},\"c\":3}", "c", "4")?
         assert table.contains("\"a\":")
         assert table.contains("[1,2]")
@@ -150,8 +150,8 @@ test "a style learned from pictures only has their colors" {
         for i in 0..400u64 { argb.push(if i < 40 { 0 } else { some[i % 6] }) }
         std.sys.Fs.write("art.png", argb_png(20, 20, argb)?) catch { _ => assert false }
         assert say("learn mine art.png").contains("from 6 colors")
-        put("a.sprig", "style mine\nuse nature\ntree\n")
-        assert say("look a.sprig").contains("sheet: ")
+        put("a.platelet", "style mine\nuse nature\ntree\n")
+        assert say("look a.platelet").contains("sheet: ")
         for c in pixels_of("style mine\nbox on=0,0,0 size=.5 paint=green\n", 1)? {
             if c != 0 { let known = false; for s in some { if s == c { known = true } }; assert known }
         }
@@ -160,7 +160,7 @@ test "a style learned from pictures only has their colors" {
 
 test "an agent gets the picture inside the answer and can't write other files" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
-        let good = answer("{\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.sprig\",\"text\":${json_quote(LAMP)}}}}")
+        let good = answer("{\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"look\",\"arguments\":{\"file\":\"a.platelet\",\"text\":${json_quote(LAMP)}}}}")
         assert good.contains("\"id\":7")
         assert good.contains("\"image/png\",\"data\":\"iVBOR")
         assert !good.contains("\n")
@@ -192,20 +192,20 @@ test "a rope that ends in a wheel is found, and so are things inside each other"
             }
             part wheel_ { can from=(1.6, 0, 1.5) to=(2.6, 0, 1.5) r=1.5 paint=boards }
             """
-        put("bad.sprig", mill.replace("HIGH", "3.1"))
-        let bad = say("check bad.sprig")
+        put("bad.platelet", mill.replace("HIGH", "3.1"))
+        let bad = say("check bad.platelet")
         assert bad.contains("what hangs on 'hoist' (line 4) runs into 'wheel_' (line 9)")
-        put("good.sprig", mill.replace("HIGH", "3.9"))
-        assert !say("check good.sprig").contains("runs into")
+        put("good.platelet", mill.replace("HIGH", "3.9"))
+        assert !say("check good.platelet").contains("runs into")
         // Things out of a kit know that they are loose, and are named by the line that called them.
-        put("yard.sprig", "style sunlit\nuse clutter\npart wall { box on=(0, 0, 0) size=(1, 2, 2) paint=boards }\nbarrel at=(.6, 0, 0)\nbarrel at=(2, 0, 0)\ncrate at=(2.3, 0, 0)\nbarrel at=(.84, 1.5, 0)\n")
-        let yard = say("check yard.sprig")
+        put("yard.platelet", "style sunlit\nuse clutter\npart wall { box on=(0, 0, 0) size=(1, 2, 2) paint=boards }\nbarrel at=(.6, 0, 0)\nbarrel at=(2, 0, 0)\ncrate at=(2.3, 0, 0)\nbarrel at=(.84, 1.5, 0)\n")
+        let yard = say("check yard.platelet")
         assert yard.contains("'barrel' (line 4) runs into 'wall' (line 3)")
         assert yard.contains("'barrel' (line 5) runs into 'crate' (line 6)")
         assert !yard.contains("(line 7)")
         // Whatever belongs together can say so, even with a word that means something else, like frame.
-        put("axle.sprig", "style sunlit\npart frame { box on=(0, 0, 0) size=(1, 1, 1) paint=boards }\nloose meets=frame { part tyre { ball at=(.6, 0, .5) r=.4 paint=red } }\n")
-        assert !say("check axle.sprig").contains("runs into")
+        put("axle.platelet", "style sunlit\npart frame { box on=(0, 0, 0) size=(1, 1, 1) paint=boards }\nloose meets=frame { part tyre { ball at=(.6, 0, .5) r=.4 paint=red } }\n")
+        assert !say("check axle.platelet").contains("runs into")
     }
 }
 
@@ -220,12 +220,12 @@ test "light between a roof and its wall is found, and an overhang is fine" {
             }
             part roof { for e in [-1, 1] { place at=(0, 0, 4.7) turn=(e * -47.7, 0, 0) { box at=(0, e * 1.8, 0) size=(5, 3.6, .1) paint=boards } } }
             """
-        put("open.sprig", house.replace("UP", "0"))
-        assert say("check open.sprig").contains("light falls through between 'roof' (line 6) and 'wall' (line 2)")
-        put("shut.sprig", house.replace("UP", ".48"))
-        assert !say("check shut.sprig").contains("light falls")
+        put("open.platelet", house.replace("UP", "0"))
+        assert say("check open.platelet").contains("light falls through between 'roof' (line 6) and 'wall' (line 2)")
+        put("shut.platelet", house.replace("UP", ".48"))
+        assert !say("check shut.platelet").contains("light falls")
         // A lamp under its arm and a knob on a cone have air beside them, and nobody minds.
-        put("knob.sprig", "style sunlit\npart top { cone from=(0, 0, 0) to=(0, 0, 2) r=1.5 r2=.1 paint=boards }\npart knob { ball at=(0, 0, 2.2) r=.3 paint=red }\n")
-        assert !say("check knob.sprig").contains("light falls")
+        put("knob.platelet", "style sunlit\npart top { cone from=(0, 0, 0) to=(0, 0, 2) r=1.5 r2=.1 paint=boards }\npart knob { ball at=(0, 0, 2.2) r=.3 paint=red }\n")
+        assert !say("check knob.platelet").contains("light falls")
     }
 }

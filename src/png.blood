@@ -1,5 +1,5 @@
 /// Pictures as files.
-namespace sprig
+namespace platelet
 
 pub fn png_of(w: u32, h: u32, move rgba: Vec<u8>) -> Vec<u8> fails { Oops } {
     image.png_encode(image.Image { w, h, pixels: move rgba }) catch { _ => fail Oops { file: "", line: 0, msg: "I can't pack a picture of $w by $h pixels" } }

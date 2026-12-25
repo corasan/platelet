@@ -1,5 +1,5 @@
 /// What one picture is made of, after a file has run: shapes, paints, hand pixels and the style.
-namespace sprig
+namespace platelet
 
 @derive(Copy, Eq)
 pub enum Form { Box, Ball, Rod, Can, Ring, Prism, Lathe, Plate, Boulder, Sheet }

@@ -1,13 +1,13 @@
-# sprig
+# platelet
 
-Pixel art for AI agents. An agent writes a small text file, and sprig draws it in the style of a game in
+Pixel art for AI agents. An agent writes a small text file, and platelet draws it in the style of a game in
 milliseconds: from eight sides, in every pose, on one picture that both the agent and you can judge.
 
 ```
-sprig look examples/tent.sprig       one picture with every view, and a list of defects
-sprig gif examples/campfire.sprig
-sprig export examples/tent.sprig --to godot --out sprites/tent
-sprig guide                          the whole language on one page
+platelet look examples/tent.platelet       one picture with every view, and a list of defects
+platelet gif examples/campfire.platelet
+platelet export examples/tent.platelet --to godot --out sprites/tent
+platelet guide                          the whole language on one page
 ```
 
 It has no dependencies, needs no graphics card, and is a single file of about 2 MB.
@@ -18,14 +18,14 @@ With [Blood](https://blood-lang.org) 0.0.22 and Python 3:
 
 ```
 curl -fsSL https://blood-lang.org/install.sh -o install.sh && sh install.sh --version 0.0.22
-./tools/build.sh                     writes build/sprig
+./tools/build.sh                     writes build/platelet
 ```
 
 Agents can use it in two ways:
 
-- **As a command.** Put `build/sprig` on the path and `skills/sprig` into the `.claude/skills` folder of the game.
+- **As a command.** Put `build/platelet` on the path and `skills/platelet` into the `.claude/skills` folder of the game.
 - **As an MCP server.** The pictures then come back inside the answer, and one call writes the file and shows it:
-  `{"mcpServers": {"sprig": {"command": "/path/to/sprig", "args": ["mcp"]}}}`
+  `{"mcpServers": {"platelet": {"command": "/path/to/platelet", "args": ["mcp"]}}}`
 
 ## How long an agent waits
 
@@ -51,7 +51,7 @@ Detail comes before speed here: `--near PART` is the quick way to work on one pa
 how far away the surface is, with a minus sign inside. That makes modelling cheap. Joining two shapes is the smaller
 of two distances, cutting is the larger one with a flipped sign, and a round edge is a subtraction.
 
-**One ray for each pixel.** (The style sunlit takes more, see below.) To find what a pixel shows, sprig walks along the view direction. The distance says how far
+**One ray for each pixel.** (The style sunlit takes more, see below.) To find what a pixel shows, platelet walks along the view direction. The distance says how far
 it can jump without missing anything, so a few jumps are enough. This is called sphere tracing. A sprite of 35 by 65
 pixels needs only a few thousand rays, which is why a processor is fast enough and a renderer like Blender is not
 needed.
@@ -60,7 +60,7 @@ needed.
 from a ramp. So a shadow of red is the dark red that you chose, never a grey mixture. This is the main reason why the
 result looks like pixel art and not like a small photo.
 
-**The style sunlit gets a photo first** (`src/photo.blood`). Its look comes from shrinking a soft photo, so sprig makes one too.
+**The style sunlit gets a photo first** (`src/photo.blood`). Its look comes from shrinking a soft photo, so platelet makes one too.
 Every pixel has 16 samples. 64 lights stand around the sky, and each one has a depth map: a picture from the light that
 says how far it sees. A sample that lies behind that distance is in its shadow, so hollows and deep windows get dark by
 themselves. Sunlight that the ground throws back and the color of nearby walls are added. The 16 samples then become one
@@ -72,7 +72,7 @@ palette of the style, with a fixed pattern where it lies between two.
 by a random stream that starts from `seed`. Leaves are flat ovals at the twigs, many thousands of them, drawn after the
 shapes. A random stream with a fixed start is why the same file always gives the same tree.
 
-**A reference is measured, not copied** (`src/like.blood`). `sprig look FILE --like PICTURE` cuts both pictures into squares
+**A reference is measured, not copied** (`src/like.blood`). `platelet look FILE --like PICTURE` cuts both pictures into squares
 of 8 pixels and takes the mean step in brightness between neighbors. A square that is calmer than the calmest tenth of
 the reference is marked in red. That finds bare walls, but it can't tell good detail from noise.
 
@@ -108,5 +108,5 @@ the names and places of things. So a picture can be compared with the last one, 
 ```
 ./tools/build.sh
 blood test
-./build/sprig check examples/*.sprig
+./build/platelet check examples/*.platelet
 ```

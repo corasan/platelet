@@ -1,6 +1,6 @@
 /// Fire, smoke, sparks and other things without a solid shape. Every one of them is a function of
 /// the time from 0 to 1, so that a loop always closes.
-namespace sprig
+namespace platelet
 
 @inline
 fn frac(x: f32) -> f32 { x - x.floor() }

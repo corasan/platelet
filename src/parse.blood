@@ -1,5 +1,5 @@
 /// Turns words into a tree. Nodes live in one list and point at each other by number.
-namespace sprig
+namespace platelet
 
 @derive(Copy, Eq)
 pub enum Is {

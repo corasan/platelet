@@ -1,6 +1,6 @@
 /// Trees that grow: a trunk splits into limbs, limbs into twigs, and leaves sit at the twigs.
 /// Every number comes from the seed, so the same line always grows the same tree.
-namespace sprig
+namespace platelet
 
 /// Random numbers in a row.
 struct Luck { seed: u32, n: u32 }

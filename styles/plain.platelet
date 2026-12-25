@@ -1,4 +1,4 @@
-# A quiet start for a new game. Copy it, or learn one from pictures: sprig learn mygame *.png
+# A quiet start for a new game. Copy it, or learn one from pictures: platelet learn mygame *.png
 name plain
 scale 32
 camera tilt=30 turn=45

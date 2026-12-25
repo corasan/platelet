@@ -1,6 +1,6 @@
 /// One picture that answers the usual questions: how it looks in the game, up close, as a
 /// silhouette, from every side, in motion, and what changed since the last look.
-namespace sprig
+namespace platelet
 
 /// One picture to make.
 pub struct Take { file: u64, pose: str, frame: u32, dir: u32, seed: u32, sets: Vec<Setting>, label: str }

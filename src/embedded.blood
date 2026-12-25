@@ -1,5 +1,5 @@
 /// Made by tools/embed.py from styles/, kits/ and docs/guide.md. Don't change it by hand.
-namespace sprig
+namespace platelet
 
 pub struct Built { name: str, text: str }
 
@@ -55,7 +55,7 @@ paint needles = plain color=pine base=.6 span=3.4
 paint foliage = plain color=moss base=1 span=3.2
 paint glowglass = glow color=fire base=3.6
 "##
-const BUILT_1: str = r##"# A quiet start for a new game. Copy it, or learn one from pictures: sprig learn mygame *.png
+const BUILT_1: str = r##"# A quiet start for a new game. Copy it, or learn one from pictures: platelet learn mygame *.png
 name plain
 scale 32
 camera tilt=30 turn=45
@@ -1276,18 +1276,18 @@ def apple(tall=4.2, seed=7, fruit=applered, fruits=34, leaves_=oakleaves, at=(0,
 def dead_tree(tall=6, seed=21, bark_=darkbark, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark_ bare=yes seed=seed wild=1.5 levels=3 limbs=5 }
 def spruce(tall=9, seed=2, at=(0, 0, 0)) { grow pine at=at tall=tall paint=darkbark leaves=firneedles seed=seed }
 "##
-const BUILT_10: str = r##"# sprig on one page
+const BUILT_10: str = r##"# platelet on one page
 
-An asset is a small text file. sprig builds it out of shapes in 3D and draws it pixel by pixel in
+An asset is a small text file. platelet builds it out of shapes in 3D and draws it pixel by pixel in
 the style of a game, from every side and in every pose. You never count pixels, except in a stamp.
 
-    sprig new lantern --style forest      writes lantern.sprig to start from
-    sprig look lantern.sprig                   ONE picture with everything, in milliseconds
-    sprig guide forest                    the colors and paints of a style (also: sunlit, plain)
-    sprig guide folk                           what a kit can do (also: building, nature, gothic, clutter)
+    platelet new lantern --style forest      writes lantern.platelet to start from
+    platelet look lantern.platelet                   ONE picture with everything, in milliseconds
+    platelet guide forest                    the colors and paints of a style (also: sunlit, plain)
+    platelet guide folk                           what a kit can do (also: building, nature, gothic, clutter)
 
 Work like this: change one thing, look, read the notes, repeat. Show the user the sheet or
-`sprig gif` early, and `--vary roof=red,blue` when it is a matter of taste.
+`platelet gif` early, and `--vary roof=red,blue` when it is a matter of taste.
 
 ## Space
 In the picture x runs to the lower right, y to the lower left and z up. The ground is z=0. So you see
@@ -1296,7 +1296,7 @@ along +x and is turned for every side. Points are `(1, 0, .5)` or `1,0,.5`, size
 `person` is the height of a grown-up in this style, so `.5 * person` is a table in every style.
 
 ## Shapes
-```sprig
+```platelet
 style forest
 part post { box on=(0, 0, 0) size=(.1, .1, .9) round=.02 taper=.7 paint=wood }
 part lamp {
@@ -1341,7 +1341,7 @@ the grass behind the house shows in it. Every look tells you from all sides wher
 
 ## Color
 `paint=red` takes a ramp of the style: six steps from dark (0) to light (5). The light picks the step.
-```sprig
+```platelet
 style sunlit
 paint oakwood = planks color=oak base=1.8 rough=.6 size=(.2, 2, .2)
 paint roofing = shingles color=tile also=moss moss=.2
@@ -1357,7 +1357,7 @@ A style with a palette never shows another color. `#a04030` works as a color and
 
 ## Detail
 A building with bare walls and roofs looks cheap, however good the light is. Work from large to small, and
-look after each step. `sprig look house.sprig --near portal` shows one part up close by day and night
+look after each step. `platelet look house.platelet --near portal` shows one part up close by day and night
 (also `--near 40,-30`, a place in the picture), and is much quicker than the whole sheet.
 1. The outline: one idea that is seen from far away, such as a tall bay, a row of arches, corner towers.
 2. Depth: `cut` real holes and set the glass, the door and the walk back into the wall. Let floors, sills,
@@ -1365,16 +1365,16 @@ look after each step. `sprig look house.sprig --near portal` shows one part up c
 3. Edges: a foot, corner stones, a board along the gable, something on the ridge and on every tip.
 4. Every large face gets something of its own: a window, a dormer, a band, a flag, ivy. The note "is bare" says where.
 5. Life: three or four things from `use clutter` in one or two groups, and one `lamp at= power=9` at the door.
-6. Compare. `sprig look mill.sprig --like PICTURE` (a PNG, or a folder from `--to relight`) puts both
+6. Compare. `platelet look mill.platelet --like PICTURE` (a PNG, or a folder from `--to relight`) puts both
    side by side, says in numbers what is different, and marks in red where yours is emptier. Take something of the
    same kind and size. It measures how much there is to see, not whether it looks good, so judge the shapes yourself.
 
 Set `size=` of stones and shingles so that one piece is 6 to 12 pixels wide. Things that are made of pieces look
 best when they are: single boards in a `for` with a little `rand` in each, single stones in an arch, `tiles` on a roof.
-Copy from `examples/watermill.sprig` (a house), `ruin` (stone, a statue, a tree), `herbalist` (many
+Copy from `examples/watermill.platelet` (a house), `ruin` (stone, a statue, a tree), `herbalist` (many
 small things) and `gothic_*`.
 
-```sprig
+```platelet
 style sunlit
 use trees
 use clutter
@@ -1386,13 +1386,13 @@ floats
 ```
 `use trees` has old_oak young_oak autumn_oak birch willow apple dead_tree spruce, each with `tall=` and `seed=`.
 They are short for `grow`, whose other handles are `r reach lean limbs levels wild droop open clear leaf count spread
-bare twigs fruit fruits`. `sprig look FILE --vary seed=1,2,3,4` helps to pick one, when the file has `param seed = 1`.
+bare twigs fruit fruits`. `platelet look FILE --vary seed=1,2,3,4` helps to pick one, when the file has `param seed = 1`.
 `use clutter` has barrel crate sack bench bush pot logs ivy basket pumpkin cartwheel awning_on stall cart paling herbs.
 Both are made for the style sunlit. For the others use `nature` and `building`.
 
 ## Motion
 A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.
-```sprig
+```platelet
 style forest
 pose sway frames=8 fps=8
 pose open frames=4 loop=no
@@ -1402,11 +1402,11 @@ part bar { rod from=(0, -.4, 1) to=(0, .4, 1) r=.025 paint=iron }
 ```
 `wave(t)` is a sine. `keys(t, [0, 10, -5])` runs through values and back, `track(t, [...])` stops at the
 last. `knee(hip, foot, upper, lower, way)` finds the joint, `reach(from, to, most)` limits an arm.
-`mark hand at=p` puts a point into the export. With `foot=yes` sprig checks that it doesn't slide.
+`mark hand at=p` puts a point into the export. With `foot=yes` platelet checks that it doesn't slide.
 Effects: `fx fire|smoke|sparks|splash|burst|slash|magic at= size=wide,tall color= count=`. They loop.
 
 ## People, houses, trees
-```sprig
+```platelet
 style forest
 use folk
 folk_poses
@@ -1419,7 +1419,7 @@ the right hand points.
 ## Pixels by hand
 For eyes, signs and marks. A stamp is tied to a point, so it follows every pose. Put `if dir == s`
 around it when it belongs to one side only (`dir` is s sw w nw n ne e se).
-```sprig
+```platelet
 style forest
 box on=0,0,0 size=(.4, .4, .5) paint=stone
 key K=[ink, 0] R=[red, 4] G=[fire, 5, glow]
@@ -1440,13 +1440,13 @@ sin cos (degrees) abs min max mix(a, b, t) clamp floor round sqrt smooth noise u
 ## For the whole asset
 `expect height=60,70` complains when the size in pixels is off. `views 8` or `views 4` for the sides.
 `finish soft|inked|relight` when it should differ from the style. `floats` for things in the air.
-`shadow no`. `use other` takes in another file. A new style: `sprig learn mygame art/*.png`.
+`shadow no`. `use other` takes in another file. A new style: `platelet learn mygame art/*.png`.
 
 ## Into the game
-    sprig export lamp.sprig --to godot --out res/lamp      SpriteFrames, normal map, scene, script
-    sprig export lamp.sprig --to atlas --out assets        one atlas: sheet, data sheet, atlas.json
-    sprig export barn.sprig --to relight --out buildings   sun, sky and shadow in pictures of their own
-    sprig export lamp.sprig --to png --out sheets          one sheet and a JSON file for anything else
+    platelet export lamp.platelet --to godot --out res/lamp      SpriteFrames, normal map, scene, script
+    platelet export lamp.platelet --to atlas --out assets        one atlas: sheet, data sheet, atlas.json
+    platelet export barn.platelet --to relight --out buildings   sun, sky and shadow in pictures of their own
+    platelet export lamp.platelet --to png --out sheets          one sheet and a JSON file for anything else
 Export again as often as you like. Files that did not change are left alone, so Godot imports nothing twice.
 "##
 

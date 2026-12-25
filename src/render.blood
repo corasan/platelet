@@ -1,6 +1,6 @@
 /// Looks at a scene through the fixed camera, one ray for each pixel. Every body is only asked
 /// about the pixels it can touch, so an empty canvas costs nothing.
-namespace sprig
+namespace platelet
 
 /// One pixel before it becomes a color.
 @derive(Copy)

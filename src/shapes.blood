@@ -1,5 +1,5 @@
 /// The commands that make something: shapes, leaves, effects and hand pixels.
-namespace sprig
+namespace platelet
 
 /// at= is the middle of a shape. on= is the middle of its underside, which is easier for things that stand.
 fn Make.stand(m: Make, c: Code, at: u32, mut a: Args, half_up: f32) -> Spot fails { Oops } {

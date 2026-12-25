@@ -1,6 +1,6 @@
 /// Finds things that run into each other: a rope that ends in a wheel, logs inside of a wall.
 /// Every shape is fine by itself, so only the space between them shows the mistake.
-namespace sprig
+namespace platelet
 
 /// The room that two groups of bodies share: how much in cubic pixels, how deep in pixels, and its middle.
 @derive(Copy)

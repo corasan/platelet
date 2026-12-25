@@ -1,5 +1,5 @@
-/// Cuts a sprig file into words.
-namespace sprig
+/// Cuts a platelet file into words.
+namespace platelet
 
 @derive(Copy, Eq)
 pub enum Tok { Name, Num, Text, Color, Row, Mark, Line, End }

@@ -1,5 +1,5 @@
 /// Makes a style out of pictures of a game, and files to start from.
-namespace sprig
+namespace platelet
 
 @derive(Copy)
 struct Tint { color: u32, count: u32, hue: f32, sat: f32, light: f32 }
@@ -65,7 +65,7 @@ fn hex6(c: u32) -> str {
 }
 
 pub fn learn(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
-    if o.files.len() < 2 { fail wrong("write a name and some pictures: sprig learn mygame art/house.png art/tree.png") }
+    if o.files.len() < 2 { fail wrong("write a name and some pictures: platelet learn mygame art/house.png art/tree.png") }
     let name = o.files[0].clone()
     let counts: Map<u32, u32> = Map.new()
     let colors: Vec<u32> = []
@@ -112,7 +112,7 @@ pub fn learn(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
     if sheets { tall = 60 }
     let shades: Vec<Tint> = [tint_of(c, counts.lookup(c) ?? 1) for c in colors]
     let inked = rim_all > 0 && rim_dark * 100 / rim_all > 60
-    let t = "# The style of $name, learned from ${o.files.len() - 1} pictures with ${colors.len()} colors.\n# Look at the ramps with: sprig look, and rename the ones you know (cloak, brick, leaf).\nname $name\n\n# Pixels for one unit. A person of the folk kit gets ${(tall.to_f32() * 1.0).round().to_u32()} px tall with this.\nscale ${fmt1((tall.to_f32() / 0.94).to_f64())}\n# How the game looks at its world: tilt=30 turn=45 is isometric, tilt=0 turn=0 is from the side.\ncamera tilt=30 turn=45\nsun (-.5, .42, .62)\nperson 1\nfps 10\n# ${if rim_all == 0 { "The pictures have no clear background, so I can't see how they are outlined" } else { "${rim_dark * 100 / rim_all}% of the outer pixels are nearly black" }}. soft, inked or relight.\nfinish ${if inked { "inked" } else { "soft" }}\ndither .2\n\n"
+    let t = "# The style of $name, learned from ${o.files.len() - 1} pictures with ${colors.len()} colors.\n# Look at the ramps with: platelet look, and rename the ones you know (cloak, brick, leaf).\nname $name\n\n# Pixels for one unit. A person of the folk kit gets ${(tall.to_f32() * 1.0).round().to_u32()} px tall with this.\nscale ${fmt1((tall.to_f32() / 0.94).to_f64())}\n# How the game looks at its world: tilt=30 turn=45 is isometric, tilt=0 turn=0 is from the side.\ncamera tilt=30 turn=45\nsun (-.5, .42, .62)\nperson 1\nfps 10\n# ${if rim_all == 0 { "The pictures have no clear background, so I can't see how they are outlined" } else { "${rim_dark * 100 / rim_all}% of the outer pixels are nearly black" }}. soft, inked or relight.\nfinish ${if inked { "inked" } else { "soft" }}\ndither .2\n\n"
     let made: Vec<Ramp> = []
     let darkest = shades[0]
     for s in shades { if s.light < darkest.light { darkest = s } }
@@ -156,7 +156,7 @@ pub fn learn(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
         for i in 0..colors.len() { t.push("${if i % 12 == 0 { "${if i > 0 { "\n" } else { "" }}palette" } else { "" }} ${hex6(colors[i])}") }
         t.push("\n")
     }
-    let out = if o.out.is_empty() { "styles/$name.sprig" } else { o.out.clone() }
+    let out = if o.out.is_empty() { "styles/$name.platelet" } else { o.out.clone() }
     let _ = save(out, bytes_of(t))?
     let text = "$out: ${made.len()} ramps from ${colors.len()} colors, ${if sheets { "no size, because these are whole sheets, so scale is a guess" } else { "sprites about $tall px tall" }}, ${if inked { "with a dark outline" } else { "without a dark outline" }}\n"
     if half_clear > 0 { text.push("  $half_clear pixels are half see-through, which clean pixel art doesn't have\n") }
@@ -174,19 +174,19 @@ fn plain_paints() -> str {
 const KINDS: str = "prop person building tree effect"
 
 pub fn new_file(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
-    if o.files.len() != 1 { fail wrong("write it like: sprig new lantern --style forest --kind prop") }
-    let path = if o.files[0].ends_with(".sprig") { o.files[0].clone() } else { "${o.files[0]}.sprig" }
+    if o.files.len() != 1 { fail wrong("write it like: platelet new lantern --style forest --kind prop") }
+    let path = if o.files[0].ends_with(".platelet") { o.files[0].clone() } else { "${o.files[0]}.platelet" }
     if is_there(path) { fail wrong("$path is already there, so I leave it alone") }
     let style = if o.style.is_empty() { "plain" } else { o.style.clone() }
     let kind = if o.kind.is_empty() { "prop" } else { o.kind.clone() }
     let body = match kind {
         "prop" => "let u = person        # so that it fits the people of this style\n\nparam width = .5\n\npart body {\n  box on=0,0,0 size=(width * u, .35 * u, .3 * u) round=(.02 * u) paint=brown\n}\npart band {\n  box on=(0, 0, .18 * u) size=(width * u + .03 * u, .38 * u, .05 * u) paint=steel\n}\n",
-        "person" => "use folk\n\n# Try others with: sprig look NAME --vary shirt=red,blue,teal\nparam hair = brown\nparam shirt = red\n\nfolk_poses\nfolk hair=hair cut=swept shirt=shirt trousers=coal\n\n# Gear goes on the places that folk gives back: hand_r, hand_l, head, chest, hip, grip.\nlayer sword {\n  rod from=(hand_r - grip * .05 * k) to=(hand_r + grip * .5 * k) r=(.02 * k) r2=(.008 * k) paint=steel\n}\n",
+        "person" => "use folk\n\n# Try others with: platelet look NAME --vary shirt=red,blue,teal\nparam hair = brown\nparam shirt = red\n\nfolk_poses\nfolk hair=hair cut=swept shirt=shirt trousers=coal\n\n# Gear goes on the places that folk gives back: hand_r, hand_l, head, chest, hip, grip.\nlayer sword {\n  rod from=(hand_r - grip * .05 * k) to=(hand_r + grip * .5 * k) r=(.02 * k) r2=(.008 * k) paint=steel\n}\n",
         "building" => "use building\n\nlet u = person / 1.8      # metres in every style\nhouse size=(6 * u, 5 * u) walls=(2.5 * u) roof=(2.2 * u) over=(.4 * u) ridge=x\n# The left side of the picture is the sunny one.\ndoor side=left at=(-.6 * u)\nwindow side=left at=(1.5 * u)\nwindow side=front at=0\nchimney at=(1.8 * u, -1 * u)\n",
         "tree" => "use nature\n\ntree height=(2.6 * person) crown=(1.8 * person)\n",
         "effect" => "pose burn frames=8 fps=10\nshadow no\n\npart flames {\n  fx fire at=(0, 0, 0) size=(.4 * person, .8 * person) color=fire\n  fx sparks at=(0, 0, .3 * person) size=(.35 * person, .7 * person) color=fire count=6\n}\n",
         _ => fail wrong("there is no kind '$kind'${near_word(kind, KINDS.split(" "))}. Choose from: $KINDS"),
     }
     let _ = save(path, bytes_of("style $style\n$body"))?
-    Answer { text: "$path is ready. See it with: sprig look $path\n", pictures: [] }
+    Answer { text: "$path is ready. See it with: platelet look $path\n", pictures: [] }
 }

@@ -1,6 +1,6 @@
 /// The commands. Each one answers a few lines of text and the pictures it made, so that the
 /// command line and the MCP server say the same.
-namespace sprig
+namespace platelet
 
 pub struct Answer { text: str, pictures: Vec<str>, ok: bool = true }
 
@@ -179,7 +179,7 @@ fn shoot_all(o: Options, path: str) -> Shoot needs { std.sys.Fs, std.tasks.Tasks
 
 /// Only the defects, for one file or for all of them.
 pub fn check(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    if o.files.len() == 0 { fail wrong("which files? Write: sprig check *.sprig") }
+    if o.files.len() == 0 { fail wrong("which files? Write: platelet check *.platelet") }
     let from = std.perf.now_ns()
     let text = ""
     let bad: u32 = 0
@@ -202,7 +202,7 @@ pub fn check(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
 }
 
 pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    if o.files.len() == 0 { fail wrong("which file? Write: sprig look chest.sprig") }
+    if o.files.len() == 0 { fail wrong("which file? Write: platelet look chest.platelet") }
     if o.like.len() > 0 { return look_like(o)? }
     if !o.near.is_empty() { return look_near(o)? }
     if o.files.len() > 1 || o.vary.len() > 0 || o.seeds > 1 { return look_many(o)? }
@@ -215,7 +215,7 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     let text = "$name: ${l + r}x${u + d} px, $own ${if own == 1 { "picture" } else { "pictures" }} in $spent ms\n"
 
     // What is new since the last look.
-    let memory = ".sprig/last/$name.bin"
+    let memory = ".platelet/last/$name.bin"
     let bytes: Vec<u8> = std.sys.Fs.read(memory) catch { _ => Vec.new() }
     let olds = unpack_olds(bytes)
     let now: Vec<Old> = []

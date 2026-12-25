@@ -1,5 +1,5 @@
 /// The help for the language, for styles and for kits.
-namespace sprig
+namespace platelet
 
 pub fn guide(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
     if o.files.len() == 0 { return Answer { text: built_text("docs/guide") ?? "", pictures: [] } }

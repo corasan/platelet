@@ -1,6 +1,6 @@
 /// Finds places where light falls through a building: a roof that doesn't reach its wall.
 /// Each part is fine by itself, and nothing hangs in the air, so only the light gives it away.
-namespace sprig
+namespace platelet
 
 /// What lies right above or below a point on a line of sight.
 @derive(Copy)

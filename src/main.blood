@@ -1,23 +1,23 @@
 /// Pixel art from small text files.
-namespace sprig
+namespace platelet
 
-const HELP: str = r##"sprig draws pixel art from small text files.
+const HELP: str = r##"platelet draws pixel art from small text files.
 
-  sprig look FILE           one picture with everything: up close, in the game, all sides, motion, what changed
-       --pose walk          only this pose         --dir e      seen from another side
-       --set name=value     change a param         --seed 3     another roll of the dice
-       --vary name=a,b,c    tries side by side     --seeds 6    six rolls side by side
-       --near PART          one part, or a place like 12,-80, so close that every pixel counts
-       --with OTHER         put another asset beside it
-       --like PICTURE       beside a PNG or a folder from --to relight: what is different, where detail is missing
-  sprig look A B C          a line-up on the same ground
-  sprig gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
-  sprig check FILE...       only the defects, no picture
-  sprig export FILE --to godot|atlas|relight|png --out FOLDER
-  sprig learn NAME PNG...   makes a style file from pictures of a game
-  sprig new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
-  sprig guide [NAME]        the whole language on one page, or one style or kit
-  sprig mcp                 the same tools for agents, over standard input
+  platelet look FILE           one picture with everything: up close, in the game, all sides, motion, what changed
+          --pose walk          only this pose         --dir e      seen from another side
+          --set name=value     change a param         --seed 3     another roll of the dice
+          --vary name=a,b,c    tries side by side     --seeds 6    six rolls side by side
+          --near PART          one part, or a place like 12,-80, so close that every pixel counts
+          --with OTHER         put another asset beside it
+          --like PICTURE       beside a PNG or a folder from --to relight: what is different, where detail is missing
+  platelet look A B C          a line-up on the same ground
+  platelet gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
+  platelet check FILE...       only the defects, no picture
+  platelet export FILE --to godot|atlas|relight|png --out FOLDER
+  platelet learn NAME PNG...   makes a style file from pictures of a game
+  platelet new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
+  platelet guide [NAME]        the whole language on one page, or one style or kit
+  platelet mcp                 the same tools for agents, over standard input
 "##
 
 pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
@@ -56,7 +56,7 @@ pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },
         "guide" => guide(o)?,
         _ => {
-            if args[0].ends_with(".sprig") { return look(read_options(args)?)? }
+            if args[0].ends_with(".platelet") { return look(read_options(args)?)? }
             fail wrong("there is no command '${args[0]}'${near_word(args[0], COMMANDS.split(" "))}. Commands: $COMMANDS")
         }
     }

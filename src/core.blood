@@ -1,6 +1,6 @@
 /// Small math shared by the whole program: 3D vectors, placements, and noise that is
 /// the same on every machine.
-namespace sprig
+namespace platelet
 
 pub struct Oops {
     file: str,

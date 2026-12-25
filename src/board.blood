@@ -1,5 +1,5 @@
 /// A canvas for sheets: boxes, pictures and small letters.
-namespace sprig
+namespace platelet
 
 pub struct Board { w: u32, h: u32, rgb: Vec<u32> }
 

@@ -1,5 +1,5 @@
 /// The rules that turn a small render into pixel art: clean tones, dark lines and bright edges.
-namespace sprig
+namespace platelet
 
 /// One finished picture, and everything that is known about each of its pixels.
 pub struct Shot {

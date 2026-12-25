@@ -1,5 +1,5 @@
 /// Animated GIFs, to show a motion to somebody.
-namespace sprig
+namespace platelet
 
 struct Bits { out: Vec<u8>, block: Vec<u8>, hold: u32, count: u32 }
 
@@ -127,7 +127,7 @@ pub fn color_gap(a: u32, b: u32) -> i32 {
 
 /// One animation, from one side or from all of them at once.
 pub fn gif(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    if o.files.len() != 1 { fail wrong("one file, please. Write: sprig gif villager.sprig --pose walk") }
+    if o.files.len() != 1 { fail wrong("one file, please. Write: platelet gif villager.platelet --pose walk") }
     let from = std.perf.now_ns()
     let files: Vec<Loaded> = [load(o.files[0])?]
     let name = base_name(o.files[0])

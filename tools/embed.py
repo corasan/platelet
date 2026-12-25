@@ -2,8 +2,8 @@
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-files = sorted(ROOT.glob("styles/*.sprig")) + sorted(ROOT.glob("kits/*.sprig")) + sorted(ROOT.glob("docs/guide.md"))
-out = ["/// Made by tools/embed.py from styles/, kits/ and docs/guide.md. Don't change it by hand.", "namespace sprig", "", "pub struct Built { name: str, text: str }", ""]
+files = sorted(ROOT.glob("styles/*.platelet")) + sorted(ROOT.glob("kits/*.platelet")) + sorted(ROOT.glob("docs/guide.md"))
+out = ["/// Made by tools/embed.py from styles/, kits/ and docs/guide.md. Don't change it by hand.", "namespace platelet", "", "pub struct Built { name: str, text: str }", ""]
 for i, path in enumerate(files):
     text = path.read_text()
     assert '"##' not in text, path

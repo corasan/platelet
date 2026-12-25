@@ -1,7 +1,7 @@
 /// Pictures for games that light their sprites themselves. A camera sees soft light, because every
 /// pixel gathers many rays. So each pixel here is made of 16 samples, each sample asks the sun and a
 /// whole sky of small lights, and the samples are only then drawn together into one hard pixel.
-namespace sprig
+namespace platelet
 
 /// Samples along each side of a pixel.
 pub const FINE: i32 = 4

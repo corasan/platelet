@@ -1,5 +1,5 @@
 /// What surfaces look like: a color ramp and a tone for each pixel.
-namespace sprig
+namespace platelet
 
 @derive(Copy)
 pub struct Coat { ramp: u32, tone: f32, glow: bool, n: V3, hue: V3 }

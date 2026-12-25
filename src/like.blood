@@ -1,5 +1,5 @@
 /// Puts an asset beside a picture that it should look like, and measures what is different.
-namespace sprig
+namespace platelet
 
 /// The side of the squares in which detail is measured, in pixels.
 const SQUARE: i32 = 8

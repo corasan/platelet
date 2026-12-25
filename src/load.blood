@@ -1,6 +1,6 @@
 /// Finds the files that a file needs. `style x` and `use x` look beside the file, then beside
 /// where the command runs, then in the ones that came with the program.
-namespace sprig
+namespace platelet
 
 pub struct Loaded {
     code: Code,
@@ -24,7 +24,7 @@ fn folder_of(path: str) -> str {
 pub fn base_name(path: str) -> str {
     let from = folder_of(path).len()
     let name = path[from..path.len()].clone()
-    if name.ends_with(".sprig") { name[0..name.len() - 6].clone() } else { name }
+    if name.ends_with(".platelet") { name[0..name.len() - 9].clone() } else { name }
 }
 
 pub fn read_text(path: str) -> Option<str> needs { std.sys.Fs } {
@@ -39,8 +39,8 @@ pub fn built_text(name: str) -> Option<str> {
 
 fn find_file(folder: str, kind: str, name: str) -> Option<(str, str)> needs { std.sys.Fs } {
     let kinds = if kind == "style" { "styles" } else { "kits" }
-    for place in ["$folder$name", "$folder$name.sprig", "${folder}$kinds/$name.sprig", "$name.sprig", "$kinds/$name.sprig"] {
-        if place.ends_with(".sprig") {
+    for place in ["$folder$name", "$folder$name.platelet", "${folder}$kinds/$name.platelet", "$name.platelet", "$kinds/$name.platelet"] {
+        if place.ends_with(".platelet") {
             if read_text(place) is .Some(t) { return .Some((place.clone(), t)) }
         }
     }

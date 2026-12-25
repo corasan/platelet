@@ -1,5 +1,5 @@
 /// Writes what a game loads: sheets, light data, and scenes for Godot.
-namespace sprig
+namespace platelet
 
 /// One finished sprite without its empty border.
 struct Cut { name: str, w: u32, h: u32, ax: i32, ay: i32, color: Vec<u32>, data: Vec<u32> }
@@ -192,7 +192,7 @@ fn film_one(c: Code, t: Take, name: str, layers: u32, many: bool, lantern: bool)
 const TARGETS: str = "godot atlas relight png"
 
 pub fn export(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
-    if o.files.len() == 0 { fail wrong("which file? Write: sprig export chest.sprig --to godot --out game/art") }
+    if o.files.len() == 0 { fail wrong("which file? Write: platelet export chest.platelet --to godot --out game/art") }
     let to = if o.to.is_empty() { "godot" } else { o.to.clone() }
     let out = if o.out.is_empty() { "export" } else if o.out.ends_with("/") { o.out[0..o.out.len() - 1].clone() } else { o.out.clone() }
     let from = std.perf.now_ns()
@@ -275,9 +275,9 @@ fn res_path(out: str) -> str needs { std.sys.Fs } {
     "res://$out"
 }
 
-const FIGURE: str = r##"class_name SprigFigure
+const FIGURE: str = r##"class_name PlateletFigure
 extends Node2D
-## A figure made by sprig. play("walk", "se") shows a pose from one side, on the body, its shadow
+## A figure made by platelet. play("walk", "se") shows a pose from one side, on the body, its shadow
 ## and every layer of gear at once. face(velocity) picks the side for you.
 
 const SIDES: Array[String] = ["e", "se", "s", "sw", "w", "nw", "n", "ne"]
@@ -394,7 +394,7 @@ fn export_godot(r: Reel, out: str) -> str needs { std.sys.Fs } fails { Oops } {
     t.push("]\n")
     let pose = if poses[0].name.is_empty() { "still" } else { poses[0].name.clone() }
     let end = if r.plan.views > 1 { "_${DIRS[sides[0].to_u64()]}" } else { "" }
-    let s = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"$res/sprig_figure.gd\" id=\"1\"]\n[ext_resource type=\"SpriteFrames\" path=\"$res/$name.tres\" id=\"2\"]\n\n[node name=\"${capital(name)}\" type=\"Node2D\"]\ntexture_filter = 1\nscript = ExtResource(\"1\")\npose = \"$pose\"\nside = \"${DIRS[sides[0].to_u64()]}\"\n"
+    let s = "[gd_scene format=3]\n\n[ext_resource type=\"Script\" path=\"$res/platelet_figure.gd\" id=\"1\"]\n[ext_resource type=\"SpriteFrames\" path=\"$res/$name.tres\" id=\"2\"]\n\n[node name=\"${capital(name)}\" type=\"Node2D\"]\ntexture_filter = 1\nscript = ExtResource(\"1\")\npose = \"$pose\"\nside = \"${DIRS[sides[0].to_u64()]}\"\n"
     let has_shadow = false
     for e in r.entries { if e.shadow is .Some(_) { has_shadow = true } }
     if has_shadow { s.push(sprite_node("Shadow", "shadow_$pose$end", "modulate = Color(0.04, 0.05, 0.12, 0.45)\n", l, u)) }
@@ -414,7 +414,7 @@ fn export_godot(r: Reel, out: str) -> str needs { std.sys.Fs } fails { Oops } {
         ("$out/${name}_n.png", argb_png(w, h, data)?),
         ("$out/$name.tres", bytes_of(t)),
         ("$out/$name.tscn", bytes_of(s)),
-        ("$out/sprig_figure.gd", bytes_of(FIGURE)),
+        ("$out/platelet_figure.gd", bytes_of(FIGURE)),
     ]
     let n = save_all(files)?
     say_saved(name, r.cuts.len(), w, h, n, files.len(), out)

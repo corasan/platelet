@@ -1,5 +1,5 @@
 /// A small reader for JSON, for the messages of the MCP server.
-namespace sprig
+namespace platelet
 
 /// Values lie in one list and point at each other by number.
 pub struct Json { nodes: Vec<JNode> }

@@ -1,5 +1,5 @@
 /// Runs a file and collects the shapes it asks for. The same question always gives the same scene.
-namespace sprig
+namespace platelet
 
 /// A vector of 2 to 4 numbers.
 @derive(Copy, Eq)

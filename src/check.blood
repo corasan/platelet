@@ -1,5 +1,5 @@
 /// Looks for the small defects that are easy to miss, and says where they are.
-namespace sprig
+namespace platelet
 
 pub struct Note {
     msg: str,
