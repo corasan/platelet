@@ -134,6 +134,12 @@ ramp brown #1c120c #33211a #4e3425 #6a4a34 #876248 #a78264
 ramp window #10181c #1c292d #26343a #3a4d54 #51666b #7b9296
 ramp lamp #6a3010 #a3541a #d98a2c #f5bb4e #ffdf8a #fff4cc
 ramp fire #8a2f1f #c9501f #f0842a #ffb63f #ffdc7a #fff6cf
+ramp oakleaf #2f4416 #455f1f #637a28 #839033 #a29c3f #b9ae52
+ramp birchleaf #3d5a1c #587a28 #7b9a36 #9fb148 #c2c65c #dcd67c
+ramp autumn #5a2410 #86381a #b0561f #cf7e2a #e0a53c #ecc864
+ramp fir #1d351b #2b4825 #3f5f2f #577540 #718a4e #8aa060
+ramp barkgray #17110c #2b2119 #4a3d30 #6a5c4e #857663 #9a8d78
+ramp barkpale #2e2822 #6d645a #a89f92 #cbc4b6 #e0dacd #f0ebe0
 ramp smoke #3c3a3c #575456 #747072 #918c8c #aea9a6 #ccc7c1
 ramp water #1c3a44 #285360 #386e7c #528a96 #7aaab2 #b2d0d2
 
@@ -151,7 +157,18 @@ paint pane = glass color=window base=1.8 size=(.16, .16, .16)
 paint iron = metal color=iron base=2
 paint foliage = plain color=leaf base=2 span=2
 paint needles = plain color=leaf base=1 span=2
-paint bark = wood color=oak base=1.4 rough=.8
+paint bark = bark color=barkgray base=2.2 rough=.8 moss=.25
+paint darkbark = bark color=barkgray base=1.3 rough=.8
+paint palebark = bark color=barkpale base=3 rough=.8 size=(.09, .05, .09)
+paint oakleaves = plain color=oakleaf base=1.4 span=4.2
+paint birchleaves = plain color=birchleaf base=1.6 span=4.2
+paint autumnleaves = plain color=autumn base=2 span=5
+paint firneedles = plain color=fir base=1.1 span=3.6
+paint crag = rock color=stone base=2.6 rough=.6 moss=.45
+paint pebble = rock color=stone base=3 rough=.6 moss=0
+paint slates = plain color=shingle base=2.2 rough=.9
+paint claytiles = plain color=tile base=2 rough=.9
+paint shakes = wood color=wood base=2.2 rough=.8
 
 palette #adc2af #cbbe96 #b9c0c7 #e2bf3e #c9c1b2 #d3c77d #d6c69c #d2cbb4 #cbced1 #e3d388 #e6d645 #dfd3aa #e2e9f4 #eef3fa #fcf7e8 #fafcff
 palette #bfa95a #b1a99b #a9b62e #d0a264 #bbaf92 #9ab7ad #c0af7d #abb2bc #d8ab31 #ceac85 #bab5ac #d0abac #c0ba6a #c5b89c #bcc431 #d5b87a
@@ -1117,7 +1134,28 @@ const BUILT_8: str = r##"# Somebody to stand beside things, so that you see how 
 use folk
 folk hair=brown shirt=red trousers=coal
 "##
-const BUILT_9: str = r##"# sprig on one page
+const BUILT_9: str = r##"# Trees that grow, each one different with another seed. Made for the style sunlit.
+#
+#   use trees
+#   old_oak tall=8 seed=5        young_oak        birch        willow        apple fruit=red        dead_tree
+#   spruce tall=9                autumn_oak       hedge_row long=4
+#
+# These are short names for `grow`, which has many more handles (see the guide).
+# bark and leaves are paints of the style: bark darkbark palebark, oakleaves birchleaves autumnleaves firneedles.
+
+paint applered = plain color=red base=3 rough=.6
+paint blossom = plain color=cream base=3.4 span=2.6
+
+def old_oak(tall=8, seed=5, leaves_=oakleaves, bark_=bark, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark_ leaves=leaves_ seed=seed }
+def young_oak(tall=5, seed=5, leaves_=oakleaves, bark_=bark, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .03) paint=bark_ leaves=leaves_ seed=seed limbs=5 levels=3 open=.8 count=(tall * tall * 330) leaf=3.4 }
+def autumn_oak(tall=6.5, seed=11, at=(0, 0, 0)) { grow oak at=at tall=tall paint=darkbark leaves=autumnleaves seed=seed count=(tall * tall * 260) }
+def birch(tall=7, seed=8, leaves_=birchleaves, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .02) paint=palebark twigs=darkbark leaves=leaves_ seed=seed limbs=7 levels=3 open=.5 leaf=2.4 count=(tall * tall * 330) lean=.03 wild=.7 droop=0 clear=.4 spread=(tall * .022) }
+def willow(tall=7, seed=4, leaves_=birchleaves, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark leaves=leaves_ seed=seed droop=1.7 wild=.8 leaf=2.6 count=(tall * tall * 700) spread=(tall * .012) clear=.6 }
+def apple(tall=4.2, seed=7, fruit=applered, fruits=34, leaves_=oakleaves, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .045) paint=bark leaves=leaves_ seed=seed limbs=6 levels=3 leaf=3 count=(tall * tall * 520) spread=(tall * .035) fruit=fruit fruits=fruits fruit_r=.075 }
+def dead_tree(tall=6, seed=21, bark_=darkbark, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark_ bare=yes seed=seed wild=1.5 levels=3 limbs=5 }
+def spruce(tall=9, seed=2, at=(0, 0, 0)) { grow pine at=at tall=tall paint=darkbark leaves=firneedles seed=seed }
+"##
+const BUILT_10: str = r##"# sprig on one page
 
 An asset is a small text file. sprig builds it out of shapes in 3D and draws it pixel by pixel in
 the style of a game, from every side and in every pose. You never count pixels, except in a stamp.
@@ -1266,6 +1304,7 @@ pub fn built_in() -> Vec<Built> {
         Built { name: "kits/gothic", text: BUILT_6 },
         Built { name: "kits/nature", text: BUILT_7 },
         Built { name: "kits/person", text: BUILT_8 },
-        Built { name: "docs/guide", text: BUILT_9 },
+        Built { name: "kits/trees", text: BUILT_9 },
+        Built { name: "docs/guide", text: BUILT_10 },
     ]
 }

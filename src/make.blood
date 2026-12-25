@@ -88,6 +88,7 @@ pub fn build(c: Code, ask: Ask) -> Scene fails { Oops } {
     let back = Spot.turned(0.0, 0.0, away, v3(0.0, 0.0, 0.0))
         .after(Spot.turned(0.0, 0.0 - scene.lean.to_f64(), 0.0, v3(0.0, 0.0, 0.0)))
         .after(Spot.turned(0.0, 0.0, 0.0 - away, v3(0.0, 0.0, 0.0)))
+    scene.turned = back.after(facing)
     scene.stand(back.after(facing))
     scene
 }
@@ -109,7 +110,7 @@ fn Scene.stand(mut s: Scene, by: Spot) {
 fn plain_paint(ramp: u32) -> Paint {
     Paint {
         look: .Plain, ramp, also: ramp, base: 1.6, span: 2.8, rough: 0.35, low: 0.0, high: 9.0,
-        size: v3(0.2, 0.2, 0.2), seed: 0, wear: 0.0, moss: 0.0, glow: false, lit: true,
+        size: v3(0.2, 0.2, 0.2), seed: 0, wear: 0.0, moss: 0.0, glow: false, lit: true, stripe: 0.0, age: 0.6,
     }
 }
 
@@ -764,17 +765,19 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             m.scene.lamps.push(Lamp { at: m.spot.put(p), power: power.to_f32() })
         }
         "leaves" => m.leaves(c, at)?,
+        "grow" => m.grow_command(c, at)?,
+        "tiles" => m.tiles(c, at)?,
         "fx" => m.fx_command(c, at)?,
         "key" => m.key_command(c, at)?,
         "stamp" => m.stamp(c, at, frame)?,
-        "box" | "ball" | "sphere" | "ellipsoid" | "rod" | "capsule" | "can" | "cylinder" | "cone" | "ring" | "torus" | "prism" | "roof" | "beam" | "tube" | "lathe" | "plate" => {
+        "box" | "ball" | "sphere" | "ellipsoid" | "rod" | "capsule" | "can" | "cylinder" | "cone" | "ring" | "torus" | "prism" | "roof" | "beam" | "tube" | "lathe" | "plate" | "boulder" | "sheet" => {
             let a = m.args(c, at)?
             m.shape(c, at, n.text, mut a, .Add)?
         }
         _ => {
             if m.defs.lookup(n.sym) is .Some(d) { return m.call_def(c, at, d, frame)? }
             if m.style_command(c, at)? { return }
-            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
+            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "boulder", "sheet", "tiles", "grow", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
             for i in 0..c.names.list.len() {
                 if m.defs.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
             }
@@ -915,11 +918,12 @@ fn look_named(name: str) -> Option<Look> {
         "metal" => .Some(Look.Metal), "hair" => .Some(Look.Hair), "skin" => .Some(Look.Skin), "plaster" => .Some(Look.Plaster),
         "moss" => .Some(Look.Moss), "glass" => .Some(Look.Glass), "mail" => .Some(Look.Mail), "dirt" => .Some(Look.Dirt),
         "glow" => .Some(Look.Glow), "crystal" => .Some(Look.Crystal), "burning" => .Some(Look.Burning), "stained" => .Some(Look.Stained),
+        "rock" => .Some(Look.Rock), "bark" => .Some(Look.Bark),
         _ => .None,
     }
 }
 
-const LOOKS: str = "plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail dirt glow crystal burning stained"
+const LOOKS: str = "plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail dirt glow crystal burning stained rock bark"
 
 /// paint oak = planks color=wood base=1.4 size=.2
 fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {
@@ -949,12 +953,14 @@ fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {
     let seed = m.num_arg(c, at, mut a, "seed", 0.0)?
     let wear = m.num_arg(c, at, mut a, "wear", 0.0)?
     let moss = m.num_arg(c, at, mut a, "moss", 0.0)?
+    let stripe = m.num_arg(c, at, mut a, "stripe", 0.0)?
+    let age = m.num_arg(c, at, mut a, "age", 0.6)?
     let glow = m.flag_arg(c, at, mut a, "glow", glows)?
     let lit = m.flag_arg(c, at, mut a, "lit", true)?
-    a.done(c, "color also base span rough low high size seed wear moss glow lit")?
+    a.done(c, "color also base span rough low high size seed wear moss stripe age glow lit")?
     m.scene.paints.push(Paint {
         look, also, base: base.to_f32(), span: span.to_f32(), rough: rough.to_f32(), low: low.to_f32(), high: high.to_f32(),
-        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, ..p
+        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, stripe: stripe.to_f32(), age: age.to_f32(), ..p
     })
     m.paint_ids.insert(first.sym, (m.scene.paints.len() - 1).to_u32())
 }
@@ -966,6 +972,8 @@ fn usual_size(look: Look, person: f32) -> V3 {
         .Brick => v3(0.16, 0.07, 0.16),
         .Planks => v3(0.13, 1.1, 0.13),
         .Shingles => v3(0.13, 0.17, 0.13),
+        .Bark => v3(0.036, 0.24, 0.036),
+        .Rock => v3(0.6, 0.45, 0.6),
         .Thatch => v3(0.05, 0.30, 0.05),
         _ => v3(0.2, 0.2, 0.2),
     }

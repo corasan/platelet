@@ -150,6 +150,34 @@ pub fn Prim.dist(p: Prim, points: [V3], world: V3) -> f32 {
             let b = deep.max(0.0)
             flat.max(deep).min(0.0) + (a * a + b * b).sqrt()
         }
+        .Boulder => {
+            let u = v3(q.x / h.x, q.y / h.y, q.z / h.z)
+            let most = u.len() * 0.92
+            for i in p.from.to_u64()..(p.from + p.many).to_u64() { most = 0.0 - melt(0.0 - most, 0.0 - u.dot(points[i]), 0.07) }
+            let least = h.x.min(h.y).min(h.z)
+            let far = (most - 1.0) * least * 0.62
+            if far > least * 0.25 { far } else {
+                // Weather cuts ledges along the layers and leaves dents.
+                let seed = p.taper.to_u32()
+                let long = h.x.max(h.y).max(h.z)
+                let dent = noise(u, 2.3, seed) * 0.05 + noise(q, 4.5, seed) * 0.03
+                let ledge = std.f32.sin(q.z * 7.5 + 2.0 * std.f32.sin(q.x * 0.8 + q.y * 0.5 + p.taper))
+                far + dent * least.min(1.2) - 0.03 * least + 0.012 * long * clampf(ledge * 4.0, -1.0, 1.0) * 0.5
+            }
+        }
+        .Sheet => {
+            let bend = points[p.from.to_u64()]
+            let folds = points[p.from.to_u64() + 1].x
+            let u = clampf(q.x / h.x, -1.0, 1.0)
+            let v = clampf(q.y / h.y, -1.0, 1.0)
+            let wavy = if bend.z != 0.0 { bend.z * std.f32.sin(u * folds + v * 0.7) * (0.75 + 0.25 * v) } else { 0.0 }
+            let hang = wavy - bend.x * (1.0 - u * u) - bend.y * (1.0 - v * v)
+            let steep = (2.0 * bend.x / h.x).abs() + (2.0 * bend.y / h.y).abs() + (bend.z * folds / h.x).abs()
+            let dz = (q.z - hang).abs() / (1.0 + steep * steep).sqrt() - h.z
+            let dx = q.x.abs() - h.x
+            let dy = q.y.abs() - h.y
+            v3(dx.max(0.0), dy.max(0.0), dz.max(0.0)).len() + dx.max(dy).max(dz).min(0.0)
+        }
     }
     d * p.spot.s
 }
@@ -247,6 +275,8 @@ fn Prim.hull(p: Prim) -> V3 {
     let box_ = match p.form {
         .Box => v3(h.x * p.taper.max(1.0), h.y * p.taper.max(1.0), h.z),
         .Ball | .Prism | .Lathe | .Plate => h,
+        .Boulder => h.mul(1.12),
+        .Sheet => v3(h.x, h.y, h.z + p.taper),
         .Rod => v3(r, r, h.z + r),
         .Can => v3(r, r, h.z),
         .Ring => v3(h.x + h.y, h.x + h.y, h.y),
@@ -462,10 +492,12 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             }
             ao += clampf(open / k, 0.0, 1.0) / probes.len().to_f32()
         }
+        // An edge that sticks out is where a surface wears off first.
+        let edge: f32 = if photo { let k: f32 = 0.035; clampf((s.dist(b, p.sub(n.mul(k))) + k) / k * 1.4 - 0.1, 0.0, 1.0) } else { 0.0 }
         // Things get darker where they meet the ground.
         if !s.floats && !photo { ao *= clampf(0.55 + p.z / person * 1.5, 0.0, 1.0) }
         let prim = s.prims[s.owner(b, p)]
-        let got = s.paint_at(prim, b, p, n, ao, cam)
+        let got = s.paint_at(prim, b, p, n, ao, edge, cam)
         f.px[i].n = got.n
         f.px[i].ao = ao
         f.px[i].tone = got.tone
@@ -484,7 +516,7 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         if layer >> t.layer & 1 == 0 { continue }
         let paint = s.paints[t.paint.to_u64()]
         for i in 0..t.count {
-            let (local, out, r3) = t.leaf_at(i)
+            let (local, out, r3, _) = s.leaf_spot(t, i)
             let p = t.spot.put(local)
             let n = t.spot.turn(out).unit()
             if p.z < 0.0 && !s.floats { continue }
@@ -495,7 +527,7 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let deep = clampf(local.z / t.size.z.max(0.0001) * 0.5 + 0.5, 0.0, 1.0)
             let tone = clampf(paint.base + paint.span * (light * 0.75 + deep * 0.25) + (r3 - 0.5) * (0.6 + paint.rough * 2.0), paint.low.max(0.0), paint.high)
             let spots: [(i32, i32, f32)] = [(0, 0, 0.0), (1, 0, 0.0), (0, 1, -0.6), (1, 1, -0.8), (-1, 0, 0.3)]
-            for j in 0..t.leaf.to_u64() {
+            for j in 0..std.num.min(t.leaf.to_u64(), 5) {
                 let (ox, oy, dt) = spots[j]
                 let xx = x + (if r3 > 0.5 { ox } else { 0 - ox })
                 let yy = y + oy
@@ -507,6 +539,13 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             }
         }
     }
+}
+
+/// Like `leaf_at`, for clouds and for grown trees. The last one is the way a needle points.
+pub fn Scene.leaf_spot(s: Scene, t: Tuft, i: u32) -> (V3, V3, f32, V3) {
+    if t.many > 0 { return s.tip_leaf(t, i) }
+    let (local, out, luck) = t.leaf_at(i)
+    (local, out, luck, out)
 }
 
 /// Where leaf number i sits, which way it faces, and a random number for its tone.

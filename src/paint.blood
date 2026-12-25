@@ -78,6 +78,25 @@ fn Prim.relief(p: Prim, c: Paint, q: V3, n: V3, g: V3, scale: f32, seed: u32, s_
             a = (k.luck - 0.5) * 0.25
             if k.left < 1.0 { a -= 0.6 } else if k.left > c.size.x * scale - 1.0 { a += 0.4 }
         }
+        .Bark => {
+            // The slope of the ridges, found by looking a little to the sides.
+            let e: f32 = 0.012
+            let m = p.spot.unturn(n)
+            let r = p.bark(q, c)
+            let x = v3(1.0, 0.0, 0.0)
+            let y = v3(0.0, 1.0, 0.0)
+            let bump = x.mul(r - p.bark(q.add(x.mul(e)), c)).add(y.mul(r - p.bark(q.add(y.mul(e)), c))).mul(1.7)
+            return p.spot.turn(m.add(bump)).unit()
+        }
+        .Rock => {
+            let e: f32 = 0.03
+            let at_ = noise(q, 6.5, 63) + noise(q, 14.0, 64) * 0.4
+            let k: f32 = 1.5 * (0.4 + c.rough)
+            let bump = v3(at_ - noise(q.add(v3(e, 0.0, 0.0)), 6.5, 63) - noise(q.add(v3(e, 0.0, 0.0)), 14.0, 64) * 0.4,
+                at_ - noise(q.add(v3(0.0, e, 0.0)), 6.5, 63) - noise(q.add(v3(0.0, e, 0.0)), 14.0, 64) * 0.4,
+                at_ - noise(q.add(v3(0.0, 0.0, e)), 6.5, 63) - noise(q.add(v3(0.0, 0.0, e)), 14.0, 64) * 0.4).mul(k)
+            return p.spot.turn(p.spot.unturn(n).add(bump)).unit()
+        }
         .Cloth => {
             // It hangs in soft folds.
             a = sind(((u / s_person * 26.0 + noise(g, 2.0, seed) * 5.0) * 57.3).to_f64()).to_f32() * 0.35 * (0.4 + c.rough)
@@ -90,6 +109,13 @@ fn Prim.relief(p: Prim, c: Paint, q: V3, n: V3, g: V3, scale: f32, seed: u32, s_
     }
     let (du, dv) = p.grain(q, n)
     n.add(du.mul(a)).add(dv.mul(b)).unit()
+}
+
+/// The height of bark at a point: 0 in a crack, 1 on a ridge. It runs through all pieces of a limb.
+fn Prim.bark(p: Prim, q: V3, c: Paint) -> f32 {
+    let r = noise(v3(q.x / c.size.x * 0.5, q.y / c.size.x * 0.5, (q.z + p.shift) / c.size.y * 0.5), 1.0, 57)
+    let f = noise(v3(q.x / c.size.x, q.y / c.size.x, (q.z + p.shift) / c.size.y), 1.0, 58)
+    ((r - 0.5).abs() * 2.6 + (f - 0.5).abs() * 0.8).min(1.0)
 }
 
 /// Broken pieces: the random number of the one around a point, and how far the next one is.
@@ -139,7 +165,60 @@ fn cell(u: f32, v: f32, size: V3, scale: f32, seed: u32, loose: f32) -> Cell {
     }
 }
 
-pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: Camera) -> Coat {
+const GRAYED: V3 = V3 { x: 0.2664, y: 0.2346, z: 0.1878 }
+const LICHEN: V3 = V3 { x: 0.4851, y: 0.4508, z: 0.2747 }
+const LOW_MOSS: V3 = V3 { x: 0.0782, y: 0.1022, z: 0.0252 }
+const STREAK: V3 = V3 { x: 0.0497, y: 0.0296, z: 0.0222 }
+const SPOT: V3 = V3 { x: 0.3613, y: 0.3231, z: 0.2051 }
+const RAIN: V3 = V3 { x: 0.2747, y: 0.1946, z: 0.0999 }
+const TURF_DARK: V3 = V3 { x: 0.0409, y: 0.0561, z: 0.0123 }
+const TURF_LIGHT: V3 = V3 { x: 0.1812, y: 0.1946, z: 0.0452 }
+const CRACK: V3 = V3 { x: 0.0423, y: 0.0343, z: 0.0252 }
+const SPLIT: V3 = V3 { x: 0.0123, y: 0.0070, z: 0.0040 }
+
+@inline
+fn mix_hue(a: V3, b: V3, t: f32) -> V3 { a.add(b.sub(a).mul(t)) }
+
+/// From 0 to 1 while x goes from `low` to `high`.
+@inline
+fn ramp_up(x: f32, low: f32, high: f32) -> f32 { clampf((x - low) / (high - low), 0.0, 1.0) }
+
+/// Large and small spots at once.
+@inline
+fn cloudy(p: V3, freq: f32, seed: u32) -> f32 { noise(p, freq, seed) * 0.6 + noise(p, freq * 2.3, seed + 1) * 0.28 + noise(p, freq * 5.1, seed + 2) * 0.12 }
+
+/// What sun, rain and years do to a surface. `w` is the place on the asset in metres.
+fn Paint.weather(c: Paint, hue: V3, w: V3, n: V3, edge: f32) -> V3 {
+    let age = c.age
+    let out = hue
+    match c.look {
+        .Wood | .Planks | .Bark => {
+            out = mix_hue(out, GRAYED, ramp_up(cloudy(w, 1.9, 31), 0.45, 0.70) * 0.42 * age)
+            out = mix_hue(out, out.mul(1.45), edge * 0.5 * age)
+        }
+        .Stone | .Brick | .Rock => {
+            out = mix_hue(out, LICHEN, ramp_up(cloudy(w, 9.0, 33), 0.60, 0.68) * 0.55 * age)
+            out = mix_hue(out, LOW_MOSS, ramp_up(cloudy(w, 3.4, 35), 0.47, 0.60) * clampf(1.0 - w.z / 0.9, 0.0, 1.0) * 0.8 * age)
+            // Rain runs down the walls and leaves dark lines.
+            if n.z < 0.5 { out = out.mul(1.0 - ramp_up(cloudy(v3(w.x * 2.6, w.y * 2.6, w.z * 0.3), 1.4, 37), 0.55, 0.75) * 0.35 * age) }
+            out = mix_hue(out, out.mul(1.4), edge * 0.45 * age)
+        }
+        .Plaster => {
+            out = mix_hue(out, RAIN, ramp_up(cloudy(v3(w.x * 3.2, w.y * 3.2, w.z * 0.5), 1.5, 39), 0.52, 0.72) * 0.5 * age)
+            out = mix_hue(out, RAIN.mul(0.6), clampf(1.0 - w.z / 0.5, 0.0, 1.0) * 0.4 * age)
+        }
+        .Shingles => {
+            out = mix_hue(out, STREAK, ramp_up(cloudy(v3(w.x * 1.2, w.y * 1.2, w.z * 0.4), 1.4, 41), 0.52, 0.74) * 0.45 * age)
+            out = mix_hue(out, SPOT, ramp_up(cloudy(w, 7.5, 43), 0.60, 0.67) * 0.45 * age)
+        }
+        .Plain | .Metal => out = mix_hue(out, out.mul(1.4), edge * 0.4 * age)
+        .Cloth => out = mix_hue(out, out.mul(0.62), ramp_up(cloudy(w, 3.0, 45), 0.55, 0.75) * 0.5 * age)
+        _ => {}
+    }
+    out
+}
+
+pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge: f32, cam: Camera) -> Coat {
     let c = s.paints[p.paint.to_u64()]
     let q = p.spot.take(at)
     let seed = stir(b.seed, c.seed)
@@ -152,6 +231,10 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
     let hard = hard_tone(n, cam)
     let tone = c.base + (if !c.lit { 0.0 } else if inked { hard } else if photo { c.span * 0.45 } else { s.form(n, ao) * c.span })
     let ramp = c.ramp
+    if c.stripe > 0.0 {
+        let (u, _) = p.flat(q, n)
+        if ((u / c.stripe).floor().to_i64() & 1) == 1 { ramp = c.also }
+    }
     let glow = c.glow
     let own = unit_of(stir(seed, 5)) - 0.5
     match c.look {
@@ -250,6 +333,17 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             let ring = ((q.z / (0.034 * s.style.person)).floor() + ((q.x + q.y) / (0.030 * s.style.person)).floor()).to_i64() & 1
             tone += ring.to_f32()
         }
+        .Bark => {
+            // Long ridges with dark cracks between them.
+            let r = p.bark(q, c)
+            tone += (r - 0.40) * 3.6 + (noise(v3(q.x * 9.0, q.y * 9.0, (q.z + p.shift) * 2.0), 1.0, 51) - 0.5) * 1.2
+            if r < 0.16 { tone -= 1.6 }
+        }
+        .Rock => {
+            let bands = cloudy(v3(q.x * 0.35, q.y * 0.35, q.z * 3.0), 1.5, stir(seed, 61))
+            let grain = cloudy(q, 6.5, 63)
+            tone += (bands * 0.5 + grain * 0.5 - 0.5) * 5.0 * (0.4 + c.rough) + (cloudy(q, 0.9, 65) - 0.5) * 1.5
+        }
         .Dirt => tone += (noise(g, 6.0, seed) - 0.5) * 2.0 + (noise(g, 21.0, 12) - 0.5) * 2.0 * c.rough
         .Glow => tone = c.base + hard * 0.5 + (noise(g, 12.0, 41) - 0.5) * c.rough
         .Crystal => {
@@ -266,7 +360,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
     }
     if c.wear > 0.0 && noise(g, 14.0, 70) > 1.0 - c.wear { tone -= 1.0 }
     if c.moss > 0.0 {
-        let patch = noise(v3(g.x, g.y, g.z * 0.4), 3.6, 11) * 0.62 + noise(g, 12.0, 12) * 0.24 + noise(g, 34.0, 17) * 0.14
+        let patch = if photo { 9.0 } else { noise(v3(g.x, g.y, g.z * 0.4), 3.6, 11) * 0.62 + noise(g, 12.0, 12) * 0.24 + noise(g, 34.0, 17) * 0.14 }
         let top = if n.z > 0.35 { 0.14 + c.moss * 0.52 } else { c.moss * 0.42 }
         if patch < top {
             let leaf = noise(g, 38.0, 15) - noise(g.add(v3(0.012, -0.012, 0.024)), 38.0, 15)
@@ -278,14 +372,32 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
     if !photo { return Coat { ramp, tone, glow, n, hue: v3(0.0, 0.0, 0.0) } }
     // Every stone and every shingle has a little color of its own, and dirt stays in the hollows.
     let own_luck = p.piece_luck(c, q, n, scale, seed)
+    if c.look == .Plain || c.look == .Metal { tone = clampf(tone + own * 1.4 * c.rough, c.low, c.high) }
     let hue = s.style.blend(ramp, tone)
     let gray = luma(hue)
     let much = 0.70 + 0.65 * own_luck
     let warm = (own_luck * 13.0 % 1.0 - 0.5) * 0.14
     hue = v3((gray + (hue.x - gray) * much) * (1.0 + warm), gray + (hue.y - gray) * much, (gray + (hue.z - gray) * much) * (1.0 - warm))
+    let w = s.turned.take(at)
+    let crack: f32 = 0.0
+    let face = n
+    if c.look == .Rock {
+        let bent = v3(q.x * 0.8 + noise(q, 3.4, 67) * 0.5, q.y * 0.8 + noise(q, 3.4, 68) * 0.5, q.z * 1.7 + noise(q, 3.4, 69) * 0.5)
+        crack = (1.0 - ramp_up((noise(bent, 1.5, stir(seed, 71)) - 0.5).abs(), 0.004, 0.022)) * ramp_up(noise(q, 1.1, 73), 0.45, 0.6)
+        hue = mix_hue(hue, CRACK, crack * 0.7)
+    }
+    if c.age > 0.0 && c.look != .Stained { hue = c.weather(hue, w, n, edge) }
+    if c.moss > 0.0 {
+        // It grows on what looks up, and in the damp near the ground.
+        let up = n.z + (cloudy(w, 2.6, 47) - 0.5) * 1.6
+        let much_ = ramp_up(up, 1.15 - c.moss * 0.9, 1.35 - c.moss * 0.9).max(ramp_up(cloudy(w, 3.0, 49), 0.62 - c.moss * 0.2, 0.72 - c.moss * 0.2) * 0.8)
+        let turf = if c.also != c.ramp { s.style.blend(c.also, 0.6 + cloudy(w, 13.0, 53) * 5.0) } else { mix_hue(TURF_DARK, TURF_LIGHT, ramp_up(cloudy(w, 13.0, 53), 0.34, 0.62)) }
+        hue = mix_hue(hue, turf, much_)
+        face = n.add(v3(noise(w, 26.0, 55) - 0.5, noise(w, 26.0, 56) - 0.5, 0.0).mul(much_ * 0.9)).unit()
+    }
     if c.look != .Glass && c.look != .Metal && c.look != .Stained {
         let dirt = clampf((0.8 - ao) * 1.3, 0.0, 0.6)
         hue = hue.mul(1.0 - dirt).add(v3(0.024, 0.015, 0.010).mul(dirt))
     }
-    Coat { ramp, tone, glow, n: p.relief(c, q, n, g, scale, seed, s.style.person), hue }
+    Coat { ramp, tone, glow, n: p.relief(c, q, face, g, scale, seed, s.style.person), hue }
 }

@@ -1,0 +1,20 @@
+# Trees that grow, each one different with another seed. Made for the style sunlit.
+#
+#   use trees
+#   old_oak tall=8 seed=5        young_oak        birch        willow        apple fruit=red        dead_tree
+#   spruce tall=9                autumn_oak       hedge_row long=4
+#
+# These are short names for `grow`, which has many more handles (see the guide).
+# bark and leaves are paints of the style: bark darkbark palebark, oakleaves birchleaves autumnleaves firneedles.
+
+paint applered = plain color=red base=3 rough=.6
+paint blossom = plain color=cream base=3.4 span=2.6
+
+def old_oak(tall=8, seed=5, leaves_=oakleaves, bark_=bark, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark_ leaves=leaves_ seed=seed }
+def young_oak(tall=5, seed=5, leaves_=oakleaves, bark_=bark, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .03) paint=bark_ leaves=leaves_ seed=seed limbs=5 levels=3 open=.8 count=(tall * tall * 330) leaf=3.4 }
+def autumn_oak(tall=6.5, seed=11, at=(0, 0, 0)) { grow oak at=at tall=tall paint=darkbark leaves=autumnleaves seed=seed count=(tall * tall * 260) }
+def birch(tall=7, seed=8, leaves_=birchleaves, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .02) paint=palebark twigs=darkbark leaves=leaves_ seed=seed limbs=7 levels=3 open=.5 leaf=2.4 count=(tall * tall * 330) lean=.03 wild=.7 droop=0 clear=.4 spread=(tall * .022) }
+def willow(tall=7, seed=4, leaves_=birchleaves, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark leaves=leaves_ seed=seed droop=1.7 wild=.8 leaf=2.6 count=(tall * tall * 700) spread=(tall * .012) clear=.6 }
+def apple(tall=4.2, seed=7, fruit=applered, fruits=34, leaves_=oakleaves, at=(0, 0, 0)) { grow oak at=at tall=tall r=(tall * .045) paint=bark leaves=leaves_ seed=seed limbs=6 levels=3 leaf=3 count=(tall * tall * 520) spread=(tall * .035) fruit=fruit fruits=fruits fruit_r=.075 }
+def dead_tree(tall=6, seed=21, bark_=darkbark, at=(0, 0, 0)) { grow oak at=at tall=tall paint=bark_ bare=yes seed=seed wild=1.5 levels=3 limbs=5 }
+def spruce(tall=9, seed=2, at=(0, 0, 0)) { grow pine at=at tall=tall paint=darkbark leaves=firneedles seed=seed }

@@ -2,7 +2,7 @@
 namespace sprig
 
 @derive(Copy, Eq)
-pub enum Form { Box, Ball, Rod, Can, Ring, Prism, Lathe, Plate }
+pub enum Form { Box, Ball, Rod, Can, Ring, Prism, Lathe, Plate, Boulder, Sheet }
 
 @derive(Copy, Eq)
 pub enum Join { Add, Cut, Keep }
@@ -26,6 +26,8 @@ pub struct Prim {
     many: u32 = 0,
     /// The ball around it. A cut is only asked about points inside.
     ball: f32 = 1000000.0,
+    /// Where along a tube this piece begins, so that its grain runs through.
+    shift: f32 = 0.0,
 }
 
 /// Shapes that are drawn as one body: the first one, and what was cut from it or melted into it.
@@ -53,7 +55,7 @@ pub struct PartInfo {
 }
 
 @derive(Copy, Eq)
-pub enum Look { Plain, Cloth, Stone, Brick, Wood, Planks, Shingles, Thatch, Metal, Hair, Skin, Plaster, Moss, Glass, Mail, Dirt, Glow, Crystal, Burning, Stained }
+pub enum Look { Plain, Cloth, Stone, Brick, Wood, Planks, Shingles, Thatch, Metal, Hair, Skin, Plaster, Moss, Glass, Mail, Dirt, Glow, Crystal, Burning, Stained, Rock, Bark }
 
 @derive(Copy)
 pub struct Paint {
@@ -72,7 +74,15 @@ pub struct Paint {
     moss: f32,
     glow: bool,
     lit: bool,
+    /// Stripes this wide, in the second color. 0 has none.
+    stripe: f32,
+    /// What rain and years did, from 0 to 1. Only in games that light their sprites themselves.
+    age: f32,
 }
+
+/// The end of a twig, where leaves sit, and which way it grows.
+@derive(Copy)
+pub struct Tip { at: V3, way: V3 }
 
 /// A cloud of small leaves.
 @derive(Copy)
@@ -80,13 +90,18 @@ pub struct Tuft {
     spot: Spot,
     size: V3,
     count: u32,
-    leaf: u32,
+    leaf: f32,
     cone: bool,
     fill: f32,
     paint: u32,
     seed: u32,
     part: u32,
     layer: u32,
+    /// A grown tree: its tips in the list of tips, how far leaves sit from them, and if they are needles.
+    from: u32 = 0,
+    many: u32 = 0,
+    spread: f32 = 0.0,
+    thin: bool = false,
 }
 
 /// One pixel that somebody placed by hand.
@@ -172,6 +187,9 @@ pub struct Scene {
     /// Outlines of lathes and plates. y is the way out or along, z is up.
     points: Vec<V3>,
     solids: Vec<Solid>,
+    tips: Vec<Tip>,
+    /// How the whole asset was turned for this side.
+    turned: Spot,
     parts: Vec<PartInfo>,
     layers: Vec<str>,
     paints: Vec<Paint>,
@@ -201,7 +219,7 @@ pub fn dir_index(name: str) -> Option<u32> {
 
 pub fn Scene.new() -> Scene {
     Scene {
-        prims: [], points: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
+        prims: [], points: [], solids: [], tips: [], turned: Spot.home(), parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
         style: Style { ramps: [], palette: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
     }
 }

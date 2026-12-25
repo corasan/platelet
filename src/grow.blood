@@ -1,0 +1,237 @@
+/// Trees that grow: a trunk splits into limbs, limbs into twigs, and leaves sit at the twigs.
+/// Every number comes from the seed, so the same line always grows the same tree.
+namespace sprig
+
+/// Random numbers in a row.
+struct Luck { seed: u32, n: u32 }
+
+fn Luck.next(mut l: Luck) -> f32 { l.n += 1; unit_of(stir(stir(l.seed, l.n), 977)) }
+fn Luck.between(mut l: Luck, a: f32, b: f32) -> f32 { a + (b - a) * l.next() }
+/// Mostly near 0. Two in three lie within `wide`.
+fn Luck.around(mut l: Luck, wide: f32) -> f32 {
+    let a = l.next()
+    let b = l.next()
+    let c = l.next()
+    (a + b + c - 1.5) * 2.0 * wide
+}
+fn Luck.way(mut l: Luck, wide: f32) -> V3 {
+    let x = l.around(wide)
+    let y = l.around(wide)
+    let z = l.around(wide)
+    v3(x, y, z)
+}
+
+struct Growth {
+    luck: Luck,
+    levels: u32,
+    limbs: u32,
+    wild: f32,
+    droop: f32,
+    open: f32,
+    clear: f32,
+    paint: u32,
+    twigs: u32,
+    tips: Vec<Tip>,
+}
+
+fn side_of(way: V3) -> V3 {
+    let help = if way.z.abs() > 0.9 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }
+    help.cross(way).unit()
+}
+
+fn Make.limb(mut m: Make, mut g: Growth, at: V3, heading: V3, length: f32, radius: f32, depth: u32) {
+    let steps = std.num.max((length / 0.22).to_u64(), 4)
+    let line: Vec<V3> = [at]
+    let radii: Vec<f32> = [radius]
+    let way = heading.unit()
+    let rise = if depth == 0 { 0.08 } else { 0.05 - g.droop * 0.10 * depth.to_f32() }
+    for i in 0..steps {
+        way = way.add(g.luck.way((0.16 + 0.05 * depth.to_f32()) * g.wild)).add(v3(0.0, 0.0, rise)).unit()
+        line.push(line[i].add(way.mul(length / steps.to_f32())))
+        radii.push(radius * (1.0 - 0.55 * (i + 1).to_f32() / steps.to_f32()))
+    }
+    if depth == 0 {
+        for i in 0..3u64 { radii[i] *= [1.55f32, 1.2, 1.05][i] }
+    }
+    m.pipe(line, radii, 0.0, if depth > 1 { g.twigs } else { g.paint }, .Add)
+    if depth >= g.levels || radius < 0.012 {
+        for i in 1..line.len() { g.tips.push(Tip { at: line[i], way }) }
+        return
+    }
+    if depth + 1 == g.levels { for i in 2..line.len() { g.tips.push(Tip { at: line[i], way }) } }
+    let count = std.num.max(if depth == 0 { g.limbs } else if depth < 3 { g.limbs - 1 } else { g.limbs - 2 }, 2)
+    let end = way
+    for i in 0..count {
+        let t = (if depth == 0 { g.clear } else { 0.3 }) + (if depth == 0 { 1.04 - g.clear } else { 0.7 }) * (i.to_f32() + g.luck.next() * 0.6) / count.to_f32()
+        let spot = std.num.min((t * steps.to_f32()).to_u64(), steps)
+        let out = side_of(end)
+        let turn = ((i.to_f32() * 2.4 + g.luck.next() * 0.9) * 57.29578).to_f64()
+        let side = out.mul(cosd(turn).to_f32()).add(end.cross(out).mul(sind(turn).to_f32()))
+        let lean = ((if depth == 0 { g.luck.between(0.75, 1.15) } else { g.luck.between(0.6, 1.0) }) * g.open * 57.29578).to_f64()
+        let next = end.mul(cosd(lean).to_f32()).add(side.mul(sind(lean).to_f32()))
+        let long = length * g.luck.between(0.56, 0.76)
+        let thick = radii[spot] * g.luck.between(0.5, 0.68)
+        m.limb(mut g, line[spot], next, long, thick, depth + 1)
+    }
+    m.limb(mut g, line[steps], end, length * 0.6, radii[steps] * 0.95, depth + 1)
+}
+
+/// Whorls of branches that hang a little, with twigs to both sides.
+fn Make.whorls(mut m: Make, mut g: Growth, tall: f32, radius: f32, reach: f32) {
+    let trunk: Vec<V3> = []
+    let radii: Vec<f32> = []
+    for i in 0..26u32 {
+        let z = tall * i.to_f32() / 25.0
+        trunk.push(v3(0.06 * sind((z * 40.0).to_f64()).to_f32(), 0.05 * cosd((z * 34.0).to_f64()).to_f32(), z))
+        radii.push(radius * std.f32.pow(1.0 - i.to_f32() / 26.0, 0.85) + 0.015)
+    }
+    m.pipe(trunk, radii, 0.0, g.paint, .Add)
+    let foot = tall * g.clear
+    let z = foot
+    while z < tall - 0.03 {
+        let t = (z - foot) / (tall - foot)
+        let far = reach * std.f32.pow(1.0 - t, 0.8) + 0.18
+        let count = (g.limbs.to_f32() + 1.0 - 2.0 * t).to_u32()
+        let start = g.luck.next() * 6.2831853
+        for i in 0..count {
+            let a = ((start + i.to_f32() / count.to_f32() * 6.2831853 + g.luck.around(0.16)) * 57.29578).to_f64()
+            let out = v3(cosd(a).to_f32(), sind(a).to_f32(), 0.0)
+            let long = far * g.luck.between(0.8, 1.1)
+            let line: Vec<V3> = []
+            let thin: Vec<f32> = []
+            for k in 0..7u32 {
+                let s = k.to_f32() / 6.0
+                line.push(out.mul(long * s).add(v3(0.0, 0.0, z + long * (0.12 * s - (0.42 + g.droop * 0.4) * s * s))))
+                thin.push(0.026 * (1.0 - 0.8 * s) * (1.0 - 0.5 * t))
+            }
+            m.pipe(line, thin, 0.0, g.paint, .Add)
+            let side = v3(0.0 - out.y, out.x, 0.0)
+            let twigs = std.num.max((long / 0.06).to_u32(), 6)
+            for q in 0..twigs {
+                let s = 0.1 + 0.9 * (q.to_f32() + g.luck.next()) / twigs.to_f32()
+                let k = std.num.min((s * 6.0).to_u64(), 5)
+                let at = line[k].add(line[k + 1].sub(line[k]).mul(s * 6.0 - k.to_f32()))
+                for hand in [-1.0f32, 1.0] {
+                    let twig = (long * 0.36 * (1.0 - s * 0.72) + 0.07) * g.luck.between(0.7, 1.2)
+                    let way = out.mul(0.75 + g.luck.between(-0.3, 0.3)).add(side.mul(hand)).add(v3(0.0, 0.0, g.luck.between(-0.6, 0.1))).unit()
+                    let steps = std.num.max((twig / 0.05).to_u32(), 2)
+                    for j in 0..steps { g.tips.push(Tip { at: at.add(way.mul(twig * j.to_f32() / steps.to_f32())), way }) }
+                }
+            }
+        }
+        z += ((0.3 + 0.13 * (1.0 - t)) * g.luck.between(0.8, 1.2) * (if t > 0.85 { 0.6f32 } else { 1.0 })).max(0.1)
+    }
+}
+
+/// grow oak at=0,0,0 tall=7        grow pine tall=9
+fn Make.grow_command(mut m: Make, c: Code, at: u32) fails { Oops } {
+    let how = "write it like: grow oak tall=7, or grow pine tall=9"
+    let .Some(kind) = m.title(c, at)? else { fail oops(c, at, how) }
+    if kind != "oak" && kind != "pine" { fail oops(c, at, "there is no way to grow '$kind'. $how") }
+    let pine = kind == "pine"
+    let a = m.args(c, at)?
+    let foot = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+    let tall = m.num_arg(c, at, mut a, "tall", if pine { 9.0 } else { 7.0 })?.max(0.2).to_f32()
+    let r = m.num_arg(c, at, mut a, "r", tall.to_f64() * (if pine { 0.033 } else { 0.055 }))?.to_f32()
+    let reach = m.num_arg(c, at, mut a, "reach", tall.to_f64() * 0.255)?.to_f32()
+    let lean = m.vec_arg(c, at, mut a, "lean", v3(0.1, 0.06, 0.0))?
+    let seed = m.num_arg(c, at, mut a, "seed", 1.0)?.to_u32()
+    let limbs = m.num_arg(c, at, mut a, "limbs", 6.0)?.max(2.0).min(9.0).to_u32()
+    let levels = m.num_arg(c, at, mut a, "levels", 4.0)?.max(1.0).min(5.0).to_u32()
+    let wild = m.num_arg(c, at, mut a, "wild", 1.0)?.to_f32()
+    let droop = m.num_arg(c, at, mut a, "droop", 0.0)?.to_f32()
+    let open = m.num_arg(c, at, mut a, "open", 1.0)?.to_f32()
+    let clear = m.num_arg(c, at, mut a, "clear", if pine { 0.16 } else { 0.6 })?.to_f32()
+    let leaf = m.num_arg(c, at, mut a, "leaf", if pine { 3.0 } else { 4.0 })?
+    let count = m.num_arg(c, at, mut a, "count", tall.to_f64() * tall.to_f64() * (if pine { 2000.0 } else { 420.0 }))?
+    let spread = m.num_arg(c, at, mut a, "spread", if pine { 0.02 } else { tall.to_f64() * 0.018 })?.to_f32()
+    let bare = m.flag_arg(c, at, mut a, "bare", false)?
+    let wood = if a.take("paint") is .Some(v) { m.paint_of(c, at, v)? } else { m.paint }
+    let twigs = if a.take("twigs") is .Some(v) { m.paint_of(c, at, v)? } else { wood }
+    let fruit = if a.take("fruit") is .Some(v) { m.paint_of(c, at, v)? } else { NONE }
+    let fruits = m.num_arg(c, at, mut a, "fruits", 40.0)?.max(0.0).min(2000.0).to_u32()
+    let fruit_r = m.num_arg(c, at, mut a, "fruit_r", 0.06)?.to_f32()
+    let green = if a.take("leaves") is .Some(v) { m.paint_of(c, at, v)? } else { m.paint }
+    a.done(c, "at tall r reach lean seed limbs levels wild droop open clear leaf count spread bare paint twigs leaves fruit fruits fruit_r")?
+    let g = Growth { luck: Luck { seed: stir(stir(2166136261, m.ask_seed), seed), n: 0 }, levels, limbs, wild, droop, open, clear, paint: wood, twigs, tips: [] }
+    let line = c.nodes[at.to_u64()].line
+    let home = m.spot
+    let own = m.part
+    m.spot = home.after(Spot { t: foot, ..Spot.home() })
+    m.part = m.part_id("wood", line, true)
+    if pine { m.whorls(mut g, tall, r, reach) } else {
+        m.limb(mut g, v3(0.0, 0.0, -0.1), v3(lean.x, lean.y, 1.0), tall * 0.46, r, 0)
+        if r > 0.12 {
+            for i in 0..7u32 {
+                let turn = (i.to_f32() / 7.0 * 360.0 + g.luck.next() * 28.0).to_f64()
+                let out = v3(cosd(turn).to_f32(), sind(turn).to_f32(), 0.0)
+                let far = r * g.luck.between(1.6, 2.8)
+                let root: Vec<V3> = []
+                for k in 0..6u32 {
+                    let t = k.to_f32() / 5.0
+                    root.push(out.mul(r * 0.45 + far * t).add(v3(0.0, 0.0, r * (1.15 * (1.0 - t) * (1.0 - t) - 0.5 * t - 0.05))))
+                }
+                m.pipe(root, [r * 0.46, r * 0.38, r * 0.30, r * 0.23, r * 0.16, r * 0.07], 0.0, wood, .Add)
+            }
+        }
+    }
+    m.part = own
+    if !bare && g.tips.len() > 0 {
+        m.part = m.part_id("leaves", line, true)
+        let mid = v3(0.0, 0.0, 0.0)
+        let good: Vec<Tip> = []
+        let low = if pine { 0.0 } else if droop > 0.0 { tall * 0.06 } else { tall * 0.30 }
+        for t in g.tips { if t.at.z > low { mid = mid.add(t.at); good.push(t) } }
+        mid = mid.mul(1.0 / std.num.max(good.len(), 1).to_f32())
+        let half = v3(0.1, 0.1, 0.1)
+        let from = m.scene.tips.len().to_u32()
+        for t in good {
+            let d = t.at.sub(mid)
+            half = v3(half.x.max(d.x.abs()), half.y.max(d.y.abs()), half.z.max(d.z.abs()))
+            m.scene.tips.push(Tip { at: d, way: t.way })
+        }
+        if good.len() > 0 {
+            m.scene.tufts.push(Tuft {
+                spot: m.spot.after(Spot { t: mid, ..Spot.home() }), size: half.add(v3(spread * 3.0, spread * 3.0, spread * 3.0)),
+                count: count.max(0.0).min(250000.0).to_u32(), leaf: leaf.max(1.0).min(8.0).to_f32(), cone: false, fill: 0.0, paint: green,
+                seed: stir(m.ask_seed, seed), part: m.part, layer: m.layer, from, many: good.len().to_u32(), spread, thin: pine,
+            })
+        }
+        if fruit != NONE && good.len() > 0 {
+            m.part = m.part_id("fruit", line, true)
+            for i in 0..fruits {
+                // On the outside, where one sees it.
+                let best = good[0].at
+                let most: f32 = -1.0
+                for _ in 0..5u32 {
+                    let q = good[(g.luck.next() * good.len().to_f32()).to_u64() % good.len()].at
+                    let far = q.sub(mid).len()
+                    if far > most { most = far; best = q }
+                }
+                let p = best.add(best.sub(mid).unit().mul(spread * 1.6)).sub(v3(0.0, 0.0, fruit_r))
+                m.add_prim(Prim { form: .Ball, join: .Add, blend: 0.0, spot: m.spot.after(Spot { t: p, ..Spot.home() }), half: v3(fruit_r, fruit_r, fruit_r), round: 0.0, taper: 1.0, paint: fruit })
+            }
+        }
+        m.part = own
+    }
+    m.spot = home
+}
+
+/// Where a leaf of a grown tree sits: beside one of the tips, facing out and up.
+fn Scene.tip_leaf(s: Scene, t: Tuft, i: u32) -> (V3, V3, f32, V3) {
+    let l = Luck { seed: stir(t.seed, i), n: 0 }
+    let tip = s.tips[(t.from + i % t.many).to_u64()]
+    let off = l.way(t.spread)
+    let local = tip.at.add(v3(off.x, off.y, off.z * 0.75))
+    let out = local.unit()
+    if t.thin {
+        // Needles point along their twig. Those near the end of a branch are younger and lighter.
+        let way = tip.way.mul(0.7).add(l.way(0.55)).add(v3(0.0, 0.0, 0.12)).unit()
+        let far = clampf((local.x * local.x + local.y * local.y).sqrt() / t.size.x.max(0.01), 0.0, 1.0)
+        return (local, side_of(way).add(l.way(0.8)).unit(), clampf(l.next() * 0.6 + far * 0.4, 0.0, 1.0), way)
+    }
+    let n = out.mul(0.6).add(l.way(0.45)).add(v3(0.0, 0.0, 0.55)).unit()
+    // Whole boughs are lighter or darker, not only single leaves.
+    let cloud = noise(local, 1.1, t.seed) * 0.7 + noise(local, 2.6, t.seed) * 0.3
+    (local, n, clampf(l.next() * 0.55 + (cloud - 0.5) * 0.5 + 0.15 + (out.z * 0.5 + 0.5) * 0.18, 0.0, 1.0), l.way(1.0))
+}
