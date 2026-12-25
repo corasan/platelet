@@ -292,18 +292,20 @@ fn Make.boulder(mut m: Make, c: Code, at: u32, mut a: Args, join: Join, blend: f
     let seed = m.num_arg(c, at, mut a, "seed", 1.0)?.to_u32()
     let cuts = m.num_arg(c, at, mut a, "cuts", 15.0)?.max(4.0).min(30.0).to_u32()
     let lean = m.vec_arg(c, at, mut a, "lean", v3(0.0, 0.0, 0.0))?
+    let layers = m.num_arg(c, at, mut a, "layers", 1.0)?.max(0.0).min(3.0).to_f32()
     // on= sinks it a little into the ground, as if it had always been there.
     let spot = m.stand(c, at, mut a, half.z * 0.55)?
-    a.done(c, "at on size seed cuts lean turn paint blend")?
+    a.done(c, "at on size seed cuts lean layers turn paint blend")?
     let l = Luck { seed: stir(stir(2166136261, seed), m.ask_seed), n: 0 }
     let from = m.scene.points.len()
     for i in 0..cuts {
         let w = l.way(1.0)
-        let n = if i == 0 { v3(lean.x, lean.y, 1.0).unit() } else { v3(w.x, w.y, w.z * 0.6).unit() }
+        // Few faces look down, so that a rock is widest at its foot and stands firmly.
+        let n = if i == 0 { v3(lean.x, lean.y, 1.0).unit() } else { v3(w.x, w.y, if w.z < 0.0 { w.z * -0.25 } else { w.z * 0.7 }).unit() }
         let far = if i == 0 { l.between(0.66, 0.85) } else { l.between(0.62, 0.95) }
         m.scene.points.push(n.mul(1.0 / far))
     }
-    m.add_prim(Prim { form: .Boulder, join, blend, spot: m.spot.after(spot), half, round: 0.0, taper: (seed % 1000).to_f32(), paint, from: from.to_u32(), many: cuts })
+    m.add_prim(Prim { form: .Boulder, join, blend, spot: m.spot.after(spot), half, round: layers, taper: (seed % 1000).to_f32(), paint, from: from.to_u32(), many: cuts })
 }
 
 /// Cloth that hangs between its edges. x is its length and y its width, before it is turned.

@@ -40,7 +40,7 @@ part hook { tube path=[(.25, 0, .86), (.27, 0, .83), (.25, 0, .80)] r=.012 paint
 | `plate` | `path=[(along, height), ...]` an outline cut from a board, `thick=`: flags, arches, stars. `cut plate` makes a window |
 | `leaves` | `size= count=200 leaf=2 fill=.35 shape=ball|cone`: a crown out of single leaves |
 | `grow oak`, `grow pine` | a whole tree: `at= tall= seed= paint=bark leaves=oakleaves`, see below |
-| `boulder` | `on= size= seed= cuts= lean=`: a rock with broken faces, each seed another one |
+| `boulder` | `on= size= seed= cuts=15 lean= layers=1`: a rock with broken faces, each seed another one. Fewer `cuts` make larger faces, `lean=.2,0` slopes its top, `layers=0` leaves out the ledges |
 | `sheet` | `size=long,wide sag=.2 wave=.03 folds=5`: cloth that hangs between poles, such as an awning or a tent |
 | `tiles` | `size=long,slope tile=.25,.3 loose=.5 seed=`: single slates or boards that overlap. y runs up from the eave |
 
@@ -111,7 +111,10 @@ floats
 They are short for `grow`, whose other handles are `r reach lean limbs levels wild droop open clear leaf count spread
 bare twigs fruit fruits`. `platelet look FILE --vary seed=1,2,3,4` helps to pick one, when the file has `param seed = 1`.
 `use clutter` has barrel crate sack bench bush pot logs ivy basket pumpkin cartwheel awning_on stall cart paling herbs.
-Both are made for the style sunlit. For the others use `nature` and `building`.
+For rocks see `examples/outcrop.platelet`: sink large ones (`on=(0, 0, -1)`) until they lean on each other, then put
+`scree` (loose stones) and `tufts` (grass) from `use nature` around the foot. The look `rock`, as in `paint crag`, has
+layers and cracks of its own, and `moss=` grows on top.
+`trees` and `clutter` are made for the style sunlit. For the others use `nature` and `building`.
 
 ## Motion
 A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.

@@ -4,6 +4,8 @@
 #   tree height=2.4 crown=1.6           a round tree
 #   pine height=3 wide=1.2              a cone of needles
 #   bush size=.6      rock size=.5      grass count=30 wide=.8      stump
+#   scree count=50 reach=3 size=.4      loose stones around the foot of a rock
+#   tufts count=30 reach=3 high=.25     thin grass on the same ring
 
 def tree(height=2.4, crown=1.6, trunk=.10, leaves_=foliage, bark_=bark, lumps=5, at=(0, 0, 0)) {
   let u = person
@@ -88,5 +90,35 @@ def stump(r=.16, high=.22, bark_=bark, top=bark) {
     can on=0,0,0 h=high r=(r * 1.15) r2=r paint=bark_
     can on=(0, 0, high) h=(px * 1.2) r=(r * .9) paint=top
     for i in 0..5 { rod from=(0, 0, r * .4) to=(cos(i * 72) * r * 1.8, sin(i * 72) * r * 1.8, 0) r=(r * .35) r2=(r * .12) paint=bark_ }
+  }
+}
+
+# What broke off a rock: many small stones and a few larger ones, on a ring around the middle.
+def scree(count=50, reach=3, deep=1, size=.4, paint_=pebble) {
+  part scree {
+    for i in 0..count {
+      let a = rand(i, 15) * 360
+      let far = reach * (.8 + rand(i, 16) * .36)
+      # Smaller than three pixels it would be dirt and no stone.
+      let q = max(size * (.2 + rand(i, 17) * rand(i, 18) * .8 + (rand(i, 19) > .9 ? .35 : 0)), px * 3)
+      boulder on=(cos(a) * far, sin(a) * far * deep, 0) size=(q * 1.25, q, q * .8) seed=(i + 30) cuts=11 turn=(0, 0, rand(i, 20) * 360) layers=0 paint=paint_
+    }
+  }
+}
+
+# Thin tufts of grass on a ring, for the foot of rocks, walls and posts.
+def tufts(count=30, reach=3, deep=1, high=.25, leaves_=foliage) {
+  part tufts {
+    for i in 0..count {
+      let a = rand(i, 21) * 360
+      let far = reach * (.8 + rand(i, 22) * .36)
+      let x = cos(a) * far
+      let y = sin(a) * far * deep
+      for k in 0..5 {
+        let b = k * 72 + rand(i, k + 23) * 60
+        let h = high * (.55 + rand(i, k + 31) * .6)
+        rod from=(x + cos(b) * .03, y + sin(b) * .03, 0) to=(x + cos(b) * h * .4, y + sin(b) * h * .4, h) r=(px * .6) r2=(px * .45) paint=leaves_
+      }
+    }
   }
 }

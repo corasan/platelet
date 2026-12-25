@@ -50,6 +50,7 @@ ground moss step=1.6
 # Paints that fit every prop. Write your own with other words, or change these in your file.
 paint planks_old = planks color=wood
 paint cobble = stone color=stone
+paint pebble = rock color=stone rough=.5
 paint iron = metal color=steel base=1.4 rough=.3
 paint brass = metal color=gold base=1.6
 paint bark = wood color=wood base=.9 rough=.8
@@ -90,6 +91,7 @@ ground green step=1.6
 # Paints that the kits use when nobody names another one.
 paint planks_old = planks color=brown
 paint cobble = stone color=grey
+paint pebble = rock color=grey rough=.5
 paint iron = metal color=steel base=1.4 rough=.3
 paint brass = metal color=gold base=1.6
 paint bark = wood color=brown base=.9 rough=.8
@@ -168,6 +170,7 @@ paint autumnleaves = plain color=autumn base=2 span=5
 paint firneedles = plain color=fir base=1.1 span=3.6
 paint crag = rock color=stone base=2.6 rough=.6 moss=.45
 paint pebble = rock color=stone base=3 rough=.6 moss=0
+paint cobble = stone color=stone base=2.4 size=(.26, .2, .26)
 paint slates = plain color=shingle base=2.2 rough=.9
 paint claytiles = plain color=tile base=2 rough=.9
 paint shakes = wood color=wood base=2.2 rough=.8
@@ -1166,6 +1169,8 @@ const BUILT_7: str = r##"# Trees, bushes, rocks and grass. Sizes are in units of
 #   tree height=2.4 crown=1.6           a round tree
 #   pine height=3 wide=1.2              a cone of needles
 #   bush size=.6      rock size=.5      grass count=30 wide=.8      stump
+#   scree count=50 reach=3 size=.4      loose stones around the foot of a rock
+#   tufts count=30 reach=3 high=.25     thin grass on the same ring
 
 def tree(height=2.4, crown=1.6, trunk=.10, leaves_=foliage, bark_=bark, lumps=5, at=(0, 0, 0)) {
   let u = person
@@ -1252,6 +1257,36 @@ def stump(r=.16, high=.22, bark_=bark, top=bark) {
     for i in 0..5 { rod from=(0, 0, r * .4) to=(cos(i * 72) * r * 1.8, sin(i * 72) * r * 1.8, 0) r=(r * .35) r2=(r * .12) paint=bark_ }
   }
 }
+
+# What broke off a rock: many small stones and a few larger ones, on a ring around the middle.
+def scree(count=50, reach=3, deep=1, size=.4, paint_=pebble) {
+  part scree {
+    for i in 0..count {
+      let a = rand(i, 15) * 360
+      let far = reach * (.8 + rand(i, 16) * .36)
+      # Smaller than three pixels it would be dirt and no stone.
+      let q = max(size * (.2 + rand(i, 17) * rand(i, 18) * .8 + (rand(i, 19) > .9 ? .35 : 0)), px * 3)
+      boulder on=(cos(a) * far, sin(a) * far * deep, 0) size=(q * 1.25, q, q * .8) seed=(i + 30) cuts=11 turn=(0, 0, rand(i, 20) * 360) layers=0 paint=paint_
+    }
+  }
+}
+
+# Thin tufts of grass on a ring, for the foot of rocks, walls and posts.
+def tufts(count=30, reach=3, deep=1, high=.25, leaves_=foliage) {
+  part tufts {
+    for i in 0..count {
+      let a = rand(i, 21) * 360
+      let far = reach * (.8 + rand(i, 22) * .36)
+      let x = cos(a) * far
+      let y = sin(a) * far * deep
+      for k in 0..5 {
+        let b = k * 72 + rand(i, k + 23) * 60
+        let h = high * (.55 + rand(i, k + 31) * .6)
+        rod from=(x + cos(b) * .03, y + sin(b) * .03, 0) to=(x + cos(b) * h * .4, y + sin(b) * h * .4, h) r=(px * .6) r2=(px * .45) paint=leaves_
+      }
+    }
+  }
+}
 "##
 const BUILT_8: str = r##"# Somebody to stand beside things, so that you see how large they are.
 use folk
@@ -1320,7 +1355,7 @@ part hook { tube path=[(.25, 0, .86), (.27, 0, .83), (.25, 0, .80)] r=.012 paint
 | `plate` | `path=[(along, height), ...]` an outline cut from a board, `thick=`: flags, arches, stars. `cut plate` makes a window |
 | `leaves` | `size= count=200 leaf=2 fill=.35 shape=ball|cone`: a crown out of single leaves |
 | `grow oak`, `grow pine` | a whole tree: `at= tall= seed= paint=bark leaves=oakleaves`, see below |
-| `boulder` | `on= size= seed= cuts= lean=`: a rock with broken faces, each seed another one |
+| `boulder` | `on= size= seed= cuts=15 lean= layers=1`: a rock with broken faces, each seed another one. Fewer `cuts` make larger faces, `lean=.2,0` slopes its top, `layers=0` leaves out the ledges |
 | `sheet` | `size=long,wide sag=.2 wave=.03 folds=5`: cloth that hangs between poles, such as an awning or a tent |
 | `tiles` | `size=long,slope tile=.25,.3 loose=.5 seed=`: single slates or boards that overlap. y runs up from the eave |
 
@@ -1391,7 +1426,10 @@ floats
 They are short for `grow`, whose other handles are `r reach lean limbs levels wild droop open clear leaf count spread
 bare twigs fruit fruits`. `platelet look FILE --vary seed=1,2,3,4` helps to pick one, when the file has `param seed = 1`.
 `use clutter` has barrel crate sack bench bush pot logs ivy basket pumpkin cartwheel awning_on stall cart paling herbs.
-Both are made for the style sunlit. For the others use `nature` and `building`.
+For rocks see `examples/outcrop.platelet`: sink large ones (`on=(0, 0, -1)`) until they lean on each other, then put
+`scree` (loose stones) and `tufts` (grass) from `use nature` around the foot. The look `rock`, as in `paint crag`, has
+layers and cracks of its own, and `moss=` grows on top.
+`trees` and `clutter` are made for the style sunlit. For the others use `nature` and `building`.
 
 ## Motion
 A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.

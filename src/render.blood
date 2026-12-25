@@ -153,16 +153,16 @@ pub fn Prim.dist(p: Prim, points: [V3], world: V3) -> f32 {
         .Boulder => {
             let u = v3(q.x / h.x, q.y / h.y, q.z / h.z)
             let most = u.len() * 0.92
-            for i in p.from.to_u64()..(p.from + p.many).to_u64() { most = 0.0 - melt(0.0 - most, 0.0 - u.dot(points[i]), 0.07) }
+            for i in p.from.to_u64()..(p.from + p.many).to_u64() { most = 0.0 - melt(0.0 - most, 0.0 - u.dot(points[i]), 0.05) }
             let least = h.x.min(h.y).min(h.z)
             let far = (most - 1.0) * least * 0.62
             if far > least * 0.25 { far } else {
                 // Weather cuts ledges along the layers and leaves dents.
                 let seed = p.taper.to_u32()
-                let long = h.x.max(h.y).max(h.z)
-                let dent = noise(u, 2.3, seed) * 0.05 + noise(q, 4.5, seed) * 0.03
-                let ledge = std.f32.sin(q.z * 7.5 + 2.0 * std.f32.sin(q.x * 0.8 + q.y * 0.5 + p.taper))
-                far + dent * least.min(1.2) - 0.03 * least + 0.012 * long * clampf(ledge * 4.0, -1.0, 1.0) * 0.5
+                let dent = noise(u, 2.3, seed) * 0.035 + noise(q, 4.5, seed) * 0.03
+                let up = q.z + 0.3 * std.f32.sin(q.x * 0.8 + q.y * 0.5 + p.taper)
+                let ledge = clampf(std.f32.sin(up * 7.5) * 2.2, -1.0, 1.0) * 0.6 + clampf(std.f32.sin(up * 16.3 + 2.0 * std.f32.sin(up * 2.1) + q.x) * 2.0, -1.0, 1.0) * 0.4
+                far + dent * least.min(1.2) - 0.03 * least + 0.023 * h.x.min(h.y).min(1.6) * ledge * p.round * clampf(noise(q, 0.8, seed + 7) * 2.4 - 0.7, 0.0, 1.0)
             }
         }
         .Sheet => {

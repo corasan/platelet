@@ -31,6 +31,7 @@ ground green step=1.6
 # Paints that the kits use when nobody names another one.
 paint planks_old = planks color=brown
 paint cobble = stone color=grey
+paint pebble = rock color=grey rough=.5
 paint iron = metal color=steel base=1.4 rough=.3
 paint brass = metal color=gold base=1.6
 paint bark = wood color=brown base=.9 rough=.8

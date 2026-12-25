@@ -43,6 +43,7 @@ ground moss step=1.6
 # Paints that fit every prop. Write your own with other words, or change these in your file.
 paint planks_old = planks color=wood
 paint cobble = stone color=stone
+paint pebble = rock color=stone rough=.5
 paint iron = metal color=steel base=1.4 rough=.3
 paint brass = metal color=gold base=1.6
 paint bark = wood color=wood base=.9 rough=.8

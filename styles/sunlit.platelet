@@ -69,6 +69,7 @@ paint autumnleaves = plain color=autumn base=2 span=5
 paint firneedles = plain color=fir base=1.1 span=3.6
 paint crag = rock color=stone base=2.6 rough=.6 moss=.45
 paint pebble = rock color=stone base=3 rough=.6 moss=0
+paint cobble = stone color=stone base=2.4 size=(.26, .2, .26)
 paint slates = plain color=shingle base=2.2 rough=.9
 paint claytiles = plain color=tile base=2 rough=.9
 paint shakes = wood color=wood base=2.2 rough=.8

@@ -1,7 +1,7 @@
 # Standing stones on a small rise: rock, moss and fallen pebbles.
 style sunlit
 views 4
-boulder on=(-1, 0, 0) size=(3, 2.4, 3.9) seed=4 lean=(.12, 0) paint=crag
+boulder on=(-1, 0, 0) size=(3, 2.4, 3.9) seed=5 lean=(.12, 0) paint=crag
 boulder on=(.95, .8, 0) size=(1.9, 1.7, 1.8) seed=9 paint=crag
 boulder on=(-2.5, 1.0, 0) size=(1.3, 1.1, 1.2) seed=12 paint=crag
 boulder on=(.2, 1.9, 0) size=(1.1, .9, .8) seed=15 paint=crag

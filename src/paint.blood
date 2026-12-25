@@ -88,15 +88,6 @@ fn Prim.relief(p: Prim, c: Paint, q: V3, n: V3, g: V3, scale: f32, seed: u32, s_
             let bump = x.mul(r - p.bark(q.add(x.mul(e)), c)).add(y.mul(r - p.bark(q.add(y.mul(e)), c))).mul(1.7)
             return p.spot.turn(m.add(bump)).unit()
         }
-        .Rock => {
-            let e: f32 = 0.03
-            let at_ = noise(q, 6.5, 63) + noise(q, 14.0, 64) * 0.4
-            let k: f32 = 1.5 * (0.4 + c.rough)
-            let bump = v3(at_ - noise(q.add(v3(e, 0.0, 0.0)), 6.5, 63) - noise(q.add(v3(e, 0.0, 0.0)), 14.0, 64) * 0.4,
-                at_ - noise(q.add(v3(0.0, e, 0.0)), 6.5, 63) - noise(q.add(v3(0.0, e, 0.0)), 14.0, 64) * 0.4,
-                at_ - noise(q.add(v3(0.0, 0.0, e)), 6.5, 63) - noise(q.add(v3(0.0, 0.0, e)), 14.0, 64) * 0.4).mul(k)
-            return p.spot.turn(p.spot.unturn(n).add(bump)).unit()
-        }
         .Cloth => {
             // It hangs in soft folds.
             a = sind(((u / s_person * 26.0 + noise(g, 2.0, seed) * 5.0) * 57.3).to_f64()).to_f32() * 0.35 * (0.4 + c.rough)
@@ -116,6 +107,79 @@ fn Prim.bark(p: Prim, q: V3, c: Paint) -> f32 {
     let r = noise(v3(q.x / c.size.x * 0.5, q.y / c.size.x * 0.5, (q.z + p.shift) / c.size.y * 0.5), 1.0, 57)
     let f = noise(v3(q.x / c.size.x, q.y / c.size.x, (q.z + p.shift) / c.size.y), 1.0, 58)
     ((r - 0.5).abs() * 2.6 + (f - 0.5).abs() * 0.8).min(1.0)
+}
+
+/// How rock looks at a point. `layer` goes from 0 to 1, `crack` is 1 in the middle of a crack, and
+/// `slope` says how layers, grain and cracks tilt the surface, so that they catch the light.
+@derive(Copy)
+struct Grit { layer: f32, grain: f32, crack: f32, slope: V3 }
+
+/// What changes slowly over a rock, worked out once for a point and its neighbors.
+@derive(Copy)
+struct Bed { lift: f32, along: f32, across: f32, strong: f32, open: f32, bend: V3, seed: u32 }
+
+const CRACK_WIDE: f32 = 0.030
+
+fn bed_at(q: V3, seed: u32) -> Bed {
+    Bed {
+        // Layers were level once. Since then every rock was tilted its own way.
+        lift: (noise(q, 0.7, stir(seed, 60)) - 0.5) * 0.5,
+        along: (unit_of(stir(seed, 62)) - 0.5) * 0.5,
+        across: (unit_of(stir(seed, 64)) - 0.5) * 0.5,
+        strong: 0.15 + noise(q, 0.9, stir(seed, 78)) * 0.8,
+        // Most cracks end somewhere, because rock does not split everywhere.
+        open: ramp_up(noise(q, 1.1, stir(seed, 73)) * 0.75 + noise(q, 3.1, 74) * 0.25, 0.46, 0.58),
+        bend: v3(noise(q, 2.6, 67), noise(q, 2.6, 68), noise(q, 2.6, 69)).mul(0.42).add(v3(noise(q, 7.0, 75), noise(q, 7.0, 76), noise(q, 7.0, 77)).mul(0.10)),
+        seed,
+    }
+}
+
+/// The layers that rock was laid down in: thin, long and a little wavy.
+fn Bed.layer(b: Bed, q: V3) -> f32 { cloudy(v3(q.x * 0.35, q.y * 0.35, (q.z + b.lift + q.x * b.along + q.y * b.across) * 3.4), 1.5, stir(b.seed, 61)) }
+
+/// How far the nearest crack is. Cracks part rock into blocks that are wider than high.
+fn Bed.to_crack(b: Bed, q: V3) -> f32 { split(v3(q.x * 0.85, q.y * 0.85, q.z * 1.6).add(b.bend), 1.45, stir(b.seed, 71)) }
+
+fn grit(q: V3, seed: u32) -> Grit {
+    let b = bed_at(q, seed)
+    let e: f32 = 0.02
+    let layer = b.layer(q)
+    let grain = cloudy(q, 6.5, 63)
+    let far = if b.open > 0.0 { b.to_crack(q) } else { 1.0 }
+    let near = far < CRACK_WIDE + e * 1.7
+    let crack = (1.0 - ramp_up(far, 0.008, CRACK_WIDE)) * b.open
+    let here = layer * b.strong + grain * 0.7 - crack * 0.9
+    let steps = [0.0f32, 0.0, 0.0]
+    for i in 0..3u64 {
+        let p = q.add(if i == 0 { v3(e, 0.0, 0.0) } else if i == 1 { v3(0.0, e, 0.0) } else { v3(0.0, 0.0, e) })
+        let there = b.layer(p) * b.strong + cloudy(p, 6.5, 63) * 0.7
+        if near { there -= (1.0 - ramp_up(b.to_crack(p), 0.008, CRACK_WIDE)) * b.open * 0.9 }
+        steps[i] = (here - there) / e
+    }
+    Grit { layer, grain, crack, slope: v3(steps[0], steps[1], steps[2]) }
+}
+
+/// Space parted into blocks: how far a point is from the nearest wall between two of them.
+fn split(p: V3, freq: f32, seed: u32) -> f32 {
+    let q = p.mul(freq)
+    let home = v3(q.x.floor(), q.y.floor(), q.z.floor())
+    let best: f32 = 100.0
+    let next: f32 = 100.0
+    let a = home
+    let b = home
+    for k in [-1.0f32, 0.0, 1.0] {
+        for j in [-1.0f32, 0.0, 1.0] {
+            for i in [-1.0f32, 0.0, 1.0] {
+                let at = home.add(v3(i, j, k))
+                let h = stir(stir(stir(seed, low32(at.x.to_i64())), low32(at.y.to_i64())), low32(at.z.to_i64()))
+                let seat = at.add(v3(unit_of(h), unit_of(stir(h, 1)), unit_of(stir(h, 2))))
+                let way = seat.sub(q)
+                let d = way.dot(way)
+                if d < best { next = best; b = a; best = d; a = seat } else if d < next { next = d; b = seat }
+            }
+        }
+    }
+    (next - best) * 0.5 / b.sub(a).len().max(0.001) / freq
 }
 
 /// Broken pieces: the random number of the one around a point, and how far the next one is.
@@ -233,6 +297,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge:
     let hard = hard_tone(n, cam)
     let tone = c.base + (if !c.lit { 0.0 } else if inked { hard } else if photo { c.span * 0.45 } else { s.form(n, ao) * c.span })
     let ramp = c.ramp
+    let rock = Grit { layer: 0.0, grain: 0.0, crack: 0.0, slope: v3(0.0, 0.0, 0.0) }
     if c.stripe > 0.0 {
         let (u, _) = p.flat(q, n)
         if ((u / c.stripe).floor().to_i64() & 1) == 1 { ramp = c.also }
@@ -342,9 +407,10 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge:
             if r < 0.16 { tone -= 1.6 }
         }
         .Rock => {
-            let bands = cloudy(v3(q.x * 0.35, q.y * 0.35, q.z * 3.0), 1.5, stir(seed, 61))
-            let grain = cloudy(q, 6.5, 63)
-            tone += (bands * 0.5 + grain * 0.5 - 0.5) * 5.0 * (0.4 + c.rough) + (cloudy(q, 0.9, 65) - 0.5) * 1.5
+            let k = grit(q, seed)
+            rock = k
+            tone += (k.layer * 0.5 + k.grain * 0.5 - 0.5) * 4.0 * (0.4 + c.rough) + (cloudy(q, 0.9, 65) - 0.5) * 1.5
+            if !photo { tone -= k.crack * 2.0 }
         }
         .Dirt => tone += (noise(g, 6.0, seed) - 0.5) * 2.0 + (noise(g, 21.0, 12) - 0.5) * 2.0 * c.rough
         .Glow => tone = c.base + hard * 0.5 + (noise(g, 12.0, 41) - 0.5) * c.rough
@@ -383,21 +449,23 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge:
     let warm = (own_luck * 13.0 % 1.0 - 0.5) * 0.14 * vary_
     hue = v3((gray + (hue.x - gray) * much) * (1.0 + warm), gray + (hue.y - gray) * much, (gray + (hue.z - gray) * much) * (1.0 - warm))
     let w = s.turned.take(at)
-    let crack: f32 = 0.0
     let face = n
     if c.look == .Rock {
-        let bent = v3(q.x * 0.8 + noise(q, 3.4, 67) * 0.5, q.y * 0.8 + noise(q, 3.4, 68) * 0.5, q.z * 1.7 + noise(q, 3.4, 69) * 0.5)
-        crack = (1.0 - ramp_up((noise(bent, 1.5, stir(seed, 71)) - 0.5).abs(), 0.004, 0.022)) * ramp_up(noise(q, 1.1, 73), 0.45, 0.6)
-        hue = mix_hue(hue, CRACK, crack * 0.7)
+        // Large warm patches, where iron is in the rock.
+        hue = mix_hue(hue, v3(hue.x * 1.07, hue.y * 0.98, hue.z * 0.84), ramp_up(cloudy(q, 0.8, stir(seed, 66)), 0.30, 0.56))
+        hue = mix_hue(hue, CRACK, rock.crack * 0.8)
+        face = p.spot.turn(p.spot.unturn(n).add(rock.slope.mul(0.05 * (0.4 + c.rough)))).unit()
     }
     if c.age > 0.0 && c.look != .Stained { hue = c.weather(hue, w, n, edge) }
     if c.moss > 0.0 {
         // It grows on what looks up, and in the damp near the ground.
         let up = n.z + (cloudy(w, 2.6, 47) - 0.5) * 1.6
-        let much_ = ramp_up(up, 1.15 - c.moss * 0.9, 1.35 - c.moss * 0.9).max(ramp_up(cloudy(w, 3.0, 49), 0.62 - c.moss * 0.2, 0.72 - c.moss * 0.2) * 0.8)
+        // On rock it keeps to the top and hangs over the edges in rags.
+        let much_ = if c.look == .Rock { ramp_up(n.z + (cloudy(w, 2.0, 47) - 0.5) * 0.9, 1.07 - c.moss * 0.7, 1.24 - c.moss * 0.7) } else { ramp_up(up, 1.15 - c.moss * 0.9, 1.35 - c.moss * 0.9).max(ramp_up(cloudy(w, 3.0, 49), 0.62 - c.moss * 0.2, 0.72 - c.moss * 0.2) * 0.8) }
         let turf = if c.also != c.ramp { s.style.blend(c.also, 0.6 + cloudy(w, 13.0, 53) * 5.0) } else { mix_hue(TURF_DARK, TURF_LIGHT, ramp_up(cloudy(w, 13.0, 53), 0.34, 0.62)) }
+        if c.look == .Rock { turf = mix_hue(turf, v3(luma(turf) * 1.0, luma(turf) * 1.03, luma(turf) * 0.30), 0.35 + 0.4 * noise(w, 3.0, 54)) }
         hue = mix_hue(hue, turf, much_)
-        face = n.add(v3(noise(w, 26.0, 55) - 0.5, noise(w, 26.0, 56) - 0.5, 0.0).mul(much_ * 0.9)).unit()
+        face = face.add(v3(noise(w, 26.0, 55) - 0.5, noise(w, 26.0, 56) - 0.5, 0.0).mul(much_ * (if c.look == .Rock { 0.55 } else { 0.9 }))).unit()
     }
     if c.look != .Glass && c.look != .Metal && c.look != .Stained {
         let dirt = clampf((0.8 - ao) * 1.3, 0.0, 0.6)
