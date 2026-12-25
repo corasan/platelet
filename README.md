@@ -10,6 +10,17 @@ platelet export examples/tent.platelet --to godot --out sprites/tent
 platelet guide                          the whole language on one page
 ```
 
+![A watermill, a market, a wagon and a gothic house](docs/pictures/buildings.png)
+![Chests, a campfire, a lamp post, a tent and two trees](docs/pictures/props.png)
+
+After every change an agent gets one sheet: the asset up close, in the game, at night, as a shape, in motion, and from all
+sides, like this mill:
+
+![The same watermill seen from four sides](docs/pictures/sides.png)
+
+It comes with the styles `sunlit` (first picture) and `forest` (second picture), and with `plain` to start your own.
+`platelet learn mygame *.png` makes a style from pictures that you have.
+
 It has no dependencies, needs no graphics card, and is a single file of about 2 MB.
 
 ## Install
@@ -34,12 +45,12 @@ middle one of nine runs each, with the start of the program and the writing of t
 
 | | four cores | one core |
 |---|---|---|
-| look at a prop (chest) | 15 ms | 17 ms |
-| look at a simple house (cottage) | 421 ms | 1071 ms |
-| change the hair, see 8 sides and 4 poses | 70 ms | 106 ms |
-| change the hair, export all 272 sprites | 129 ms | 343 ms |
-| GIF of a walk from 8 sides | 97 ms | 174 ms |
-| check the examples in the style forest | 679 ms | 1911 ms |
+| look at a prop (chest) | 13 ms | 15 ms |
+| look at a simple house (cottage) | 415 ms | 1044 ms |
+| change the hair, see 8 sides and 4 poses | 56 ms | 100 ms |
+| change the hair, export all 272 sprites | 138 ms | 361 ms |
+| GIF of a walk from 8 sides | 89 ms | 170 ms |
+| check the examples in the style forest | 754 ms | 1759 ms |
 
 The style `sunlit` takes longer because of its light (see below). A look with all four sides and four cores takes 0.6 s for the
 market or the wagon, 2 to 2.5 s for the watermill, and about 4 s for the ruin with its oak or for a gothic house.
