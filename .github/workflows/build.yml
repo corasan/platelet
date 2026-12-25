@@ -50,8 +50,8 @@ jobs:
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-dev
       - run: tools/build.sh ${{ matrix.target }}
         env:
-          # Blood 0.0.22 can't compile for Intel Macs in parts.
-          BLOOD_LTO: ${{ matrix.lto || 'thin' }}
+          # Empty means Blood's default. For Intel Macs that doesn't compile with Blood 0.0.22.
+          BLOOD_LTO: ${{ matrix.lto }}
       - name: The packed styles, kits and guide have to be committed
         run: git diff --exit-code
       - if: matrix.test
