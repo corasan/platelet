@@ -1,0 +1,220 @@
+# Gothic parts for houses: pointed windows, gablets, pinnacles and needles.
+#
+#   use gothic
+#   place at=(0, 3, 0) turn=90 { lancet y=0 z=1 wide=.6 high=1.8   gablet y=0 z=3 half=.6 tall=1.4 }
+#   needle at=(2, 1, 8) r=.9 tall=5 roof=plumslate
+#
+# Everything on a wall is drawn as if you look at the wall from outside: x comes toward you, y runs to
+# the side and z goes up. Turn and move it with `place`. One unit is a metre.
+
+ramp trimstone #3a3d4a #5b5f70 #7f8496 #a1a6b6 #bfc3cf #dcdfe6
+ramp darkstone #14161f #232733 #343a4b #495066 #636b82 #858da3
+ramp plum #120d15 #211824 #32263a #473852 #5f506b #7e708a
+ramp amber #5c2c0e #7f4814 #a0661c #ba802c #cc9844 #deb468
+ramp gilt #4a2f08 #7c5412 #b98420 #dba838 #f2cb62 #fbe7a0
+ramp crimson #1f060a #360b13 #52121d #6d202d #8a404c #ab6f78
+ramp blackoak #0f0c0b #1c1715 #2c2521 #3f3630 #574c43 #77695d
+
+paint trim = plain color=trimstone base=1.3 rough=.35
+paint darkwall = stone color=darkstone base=1.6 rough=.6 size=(.62, .34, .62)
+paint darkflat = plain color=darkstone base=1.4 rough=.5
+paint plumslate = shingles color=plum base=1.7 rough=.6 size=(.24, .30, .24)
+paint goldwork = metal color=gilt base=2.6
+paint banner = cloth color=crimson base=2 rough=.3
+paint ambers = glass color=amber base=1.7 span=1.3 size=(.21, .21, .21)
+paint night = plain color=ink base=.6
+paint blackwood = wood color=blackoak base=1.5 rough=.5
+
+# The upper half of a pointed arch: where two circles meet.
+def point_(y, z, wide, deep, paint_) {
+  part point {
+    can from=(-deep, y - wide / 2, z) to=(deep, y - wide / 2, z) r=wide paint=paint_
+    keep can from=(-deep, y + wide / 2, z) to=(deep, y + wide / 2, z) r=wide paint=paint_
+  }
+}
+def arch_line(y, z, wide, high, r, out_, paint_) {
+  let s = z + high - wide * .866
+  let h = wide / 2
+  tube path=[(out_, y - h, z), (out_, y - h, s), (out_, y - h + wide * .134, s + wide * .5), (out_, y, s + wide * .866), (out_, y + h - wide * .134, s + wide * .5), (out_, y + h, s), (out_, y + h, z)] r=r bends=3 paint=paint_
+}
+
+# A pointed opening. high goes up to the tip.
+def lancet(y=0, z=1, wide=.6, high=1.7, glass=ambers, frame=trim, sill=yes, bar=yes) {
+  let s = z + high - wide * .866
+  part pane_ { box on=(.02, y, z) size=(.08, wide, s - z) paint=glass }
+  point_ y=y z=s wide=wide deep=.06 paint_=glass
+  part tracery {
+    arch_line y=y z=z wide=(wide + .1) high=(high + .08) r=.075 out_=.07 paint_=frame
+    if bar { box on=(.06, y, z) size=(.07, .06, high * .9) paint=frame }
+    if sill { box on=(.10, y, z - .12) size=(.26, wide + .4, .13) paint=frame }
+  }
+}
+
+# Two or more side by side under one sill.
+def lights(count=2, y=0, z=1, wide=.5, high=1.7, gap=.16, glass=ambers, frame=trim) {
+  for i in 0..count { lancet y=(y + (i - (count - 1) / 2) * (wide + gap)) z=z wide=wide high=high glass=glass frame=frame sill=no bar=no }
+  part sill { box on=(.10, y, z - .13) size=(.28, count * (wide + gap) + .25, .14) paint=frame }
+}
+
+def rose(y=0, z=5, r=.5, glass=ambers, frame=trim) {
+  part rose {
+    can from=(-.05, y, z) to=(.05, y, z) r=r paint=glass
+    ring at=(.06, y, z) r=(r + .04) thick=.08 turn=(0, 90, 0) paint=frame
+    for i in 0..3 { rod from=(.06, y - cos(i * 60) * r, z - sin(i * 60) * r) to=(.06, y + cos(i * 60) * r, z + sin(i * 60) * r) r=.03 paint=frame }
+    ball at=(.06, y, z) r=.10 paint=frame
+  }
+}
+
+# A door in a pointed arch with two steps.
+def portal(y=0, wide=1.1, high=2.4, door_=blackwood, frame=trim) {
+  let s = high - wide * .866
+  part door { box on=(.0, y, .1) size=(.12, wide, s - .1) paint=door_ }
+  point_ y=y z=s wide=wide deep=.08 paint_=door_
+  part hinges { for z in [.6, 1.4] { box at=(.08, y, z) size=(.05, wide * .8, .06) paint=iron } }
+  part portal {
+    arch_line y=y z=0 wide=(wide + .2) high=(high + .16) r=.12 out_=.08 paint_=frame
+    arch_line y=y z=0 wide=(wide + .6) high=(high + .5) r=.12 out_=.02 paint_=frame
+  }
+  part steps_ {
+    box on=(.45, y, 0) size=(.9, wide + 1.0, .13) paint=frame
+    box on=(.3, y, .13) size=(.6, wide + .6, .12) paint=frame
+  }
+}
+
+# A golden ball on a stalk. Stars belong to the crown.
+def finial(at, size=.5) {
+  part finial {
+    rod from=at to=(at + (0, 0, size * 1.7)) r=(size * .11) r2=(size * .05) paint=goldwork
+    ball at=(at + (0, 0, size * .55)) r=(size * .24) paint=goldwork
+    ball at=(at + (0, 0, size * 1.1)) r=(size * .14) paint=goldwork
+  }
+}
+
+def crockets(from, to, out_, size=.12, count=6, paint_=trim) {
+  for i in 0..count { ball at=(mix(from, to, (i + .5) / count) + out_ * size * .7) r=(size * (1 - i / count * .4)) paint=paint_ }
+}
+
+# A steep gable over an opening, with stone leaves and a finial.
+def gablet(y=0, z=3, half=.7, tall=1.5, out_=.08, fill=none, size=.12, gold=yes, frame=trim) {
+  part gablet {
+    if fill != none { prism on=(out_ - .08, y, z) size=(.16, half * 2, tall) ridge=x paint=fill }
+    for e in [-1, 1] {
+      beam from=(out_, y + e * (half + .06), z - .05) to=(out_, y, z + tall + .08) size=(.17, .26) paint=frame
+      crockets from=(out_, y + e * half, z) to=(out_, y, z + tall) out_=(0, e * .9, .5) size=size count=(ceil(tall * 1.8)) paint_=frame
+    }
+  }
+  if gold { finial at=(out_, y, z + tall + .05) size=.38 }
+}
+
+# A slim shaft with a spike.
+def pinnacle(at, low=0, high=3, half=.2, tall=1.4, shaft=darkflat, frame=trim, spike=trim) {
+  place at=(at.x, at.y, 0) {
+    part pinnacle {
+      box on=(0, 0, low) size=(half * 2, half * 2, high - low) paint=shaft
+      for x in [-1, 1] { for y in [-1, 1] { box on=(x * half, y * half, low) size=(half * .5, half * .5, high - low) paint=frame } }
+      for z in [low, mix(low, high, .5), high] { box on=(0, 0, z - .06) size=(half * 2.8, half * 2.8, .13) paint=frame }
+      box on=(0, 0, high) size=(half * 2.3, half * 2.3, tall) taper=.05 paint=spike
+      for i in 0..3 { for a in [0, 90, 180, 270] {
+        let q = 1 - (i + .6) / 3.4
+        ball at=(cos(a + 45) * half * 1.6 * q, sin(a + 45) * half * 1.6 * q, high + tall * (1 - q)) r=(half * .32) paint=frame
+      } }
+      ball at=(0, 0, high + tall + .04) r=(half * .42) paint=goldwork
+    }
+  }
+}
+
+# A tower with eight sides: r reaches to the middle of a side.
+def octagon(at, r=1, high=4, paint_=darkwall) {
+  place at=at { part tower {
+    box on=(0, 0, 0) size=(r * 2, r * 2, high) paint=paint_
+    keep box on=(0, 0, 0) size=(r * 2, r * 2, high) turn=(0, 0, 45) paint=paint_
+  } }
+}
+def collar(at, r=1, high=.2, paint_=trim) {
+  place at=at { part collar {
+    box on=(0, 0, 0) size=(r * 2, r * 2, high) paint=paint_
+    keep box on=(0, 0, 0) size=(r * 2, r * 2, high) turn=(0, 0, 45) paint=paint_
+  } }
+}
+
+# A spire with eight sides, stone ribs, stone leaves and golden rings.
+def needle(at, r=1, tall=5, roof=plumslate, frame=trim, rings=2, size=.12) {
+  let k = r / .924
+  place at=at {
+    part needle {
+      box on=(0, 0, 0) size=(r * 2, r * 2, tall) taper=.03 paint=roof
+      keep box on=(0, 0, 0) size=(r * 2, r * 2, tall) taper=.03 turn=(0, 0, 45) paint=roof
+    }
+    part ribs {
+      for i in 0..8 {
+        let a = 22.5 + i * 45
+        let u = (cos(a), sin(a), 0)
+        rod from=(u * k) to=(u * k * .03 + (0, 0, tall)) r=.07 r2=.04 paint=frame
+        crockets from=(u * k) to=(u * k * .05 + (0, 0, tall)) out_=u size=size count=(round(tall / .62)) paint_=frame
+      }
+    }
+    part rings {
+      for i in 0..rings {
+        let t = (i + 1) / (rings + 1.4)
+        for j in 0..8 {
+          let a = 22.5 + j * 45
+          rod from=(cos(a) * k * (1 - t) * 1.05, sin(a) * k * (1 - t) * 1.05, tall * t) to=(cos(a + 45) * k * (1 - t) * 1.05, sin(a + 45) * k * (1 - t) * 1.05, tall * t) r=.045 paint=goldwork
+        }
+      }
+    }
+  }
+  finial at=(at + (0, 0, tall - .1)) size=.62
+}
+
+# A steep roof whose ridge runs along x, with stone or wood along its gables and a crest on the ridge.
+def steep_roof(at, long=8, wide=4, tall=4, over=.3, roof=plumslate, edge=trim, crest=yes, ends=.0) {
+  let s = tall / (wide / 2)
+  let run = wide / 2 + over
+  let slant = run * sqrt(1 + s * s)
+  place at=(at + (0, 0, tall)) {
+    part roof {
+      for e in [-1, 1] { place turn=(-e * atan2(s, 1), 0, 0) { box at=(0, e * slant / 2, 0) size=(long + ends * 2, slant, .12) paint=roof } }
+    }
+    part coping {
+      for x in [-1, 1] { for e in [-1, 1] {
+        beam from=(x * (long / 2 + ends), 0, .10) to=(x * (long / 2 + ends), e * run, .10 - run * s) size=(.24, .34) paint=edge
+      } }
+    }
+    part ridge_ {
+      rod from=(-long / 2, 0, .08) to=(long / 2, 0, .08) r=.13 paint=edge
+      if crest { for i in 0..(floor(long / .42)) {
+        let x = -long / 2 + .21 + i * .42
+        box on=(x, 0, .12) size=(.07, .07, .24) paint=edge
+        ball at=(x, 0, .40) r=.055 paint=goldwork
+      } }
+    }
+  }
+}
+
+# A pier that holds the wall, with a sloping cap.
+def buttress(y=0, high=3, wide=.42, deep=.6, wall=darkwall, frame=trim) {
+  part buttress {
+    box on=(deep / 2, y, 0) size=(deep, wide, high * .62) paint=wall
+    box on=(deep * .3, y, high * .62) size=(deep * .6, wide, high * .38) paint=wall
+    prism on=(deep * .5, y, high * .62) size=(deep * 1.1, wide + .10, .30) paint=frame
+    prism on=(deep * .25, y, high) size=(deep * .7, wide + .10, .36) paint=frame
+  }
+}
+
+def stack(at, high=9, wide=.8, deep=.8, wall=darkwall, frame=trim) {
+  place at=(at.x, at.y, 0) { part stack {
+    box on=(0, 0, at.z) size=(deep, wide, high - at.z) paint=wall
+    box on=(0, 0, high - .1) size=(deep + .22, wide + .22, .16) paint=frame
+    for x in [-1, 1] { for y in [-1, 1] { box on=(x * (deep / 2 + .02), y * (wide / 2 + .02), high) size=(.18, .18, .6) taper=.1 paint=frame } }
+    for y in [-.2, .2] { can on=(0, y, high) h=.42 r=.12 r2=.10 paint=night }
+  } }
+}
+
+def flag(y=0, z=4, wide=.55, long=2.0) {
+  part flag {
+    rod from=(.18, y - wide * .7, z) to=(.18, y + wide * .7, z) r=.035 paint=goldwork
+    box on=(.16, y, z - long) size=(.04, wide, long) paint=banner
+    for e in [-1, 1] { box on=(.18, y + e * wide / 2, z - long) size=(.04, .06, long) paint=goldwork }
+    prism on=(.16, y, z - long - .25) size=(.04, wide, .25) ridge=x turn=(180, 0, 0) paint=banner
+  }
+}

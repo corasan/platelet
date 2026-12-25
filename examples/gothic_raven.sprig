@@ -1,0 +1,122 @@
+# A gothic noble house: the raven house.
+# Its idea is a tall house of black timber that grows wider with every floor, with a black needle on each
+# corner. The family has more names than land. Plot 10 by 8 m, front to the left. `--set great=1` for the great one.
+style sunlit
+use gothic
+param great = 0
+views 4
+
+ramp soot #0f1013 #1d1f24 #2e3138 #43474f #5b606a #828893
+ramp ashen #403e45 #5a585f #77747a #928f93 #aca9ab #c6c4c5
+paint sootslate = shingles color=soot base=1.6 rough=.7 size=(.22, .28, .22)
+paint ashwall = plaster color=ashen base=2.3 rough=.6
+paint ravendoor = planks color=crimson base=2 rough=.5 size=(.2, 3, .2)
+
+let floors = great ? 4 : 3
+let x0 = -1.5
+let y0 = -.55
+let base_ = 2.7
+let up = 2.35
+let w0 = 4.3
+let d0 = 4.5
+let step_ = .46
+let top_ = base_ + (floors - 1) * up
+
+# One face of a floor: posts, rails and pointed braces. w is its width and z its foot.
+def studs(w, z, n, holes) {
+  let s = w / n
+  part timber {
+    for h in [.1, up - .08] { box at=(.02, 0, z + h) size=(.18, w + .2, .2) paint=blackwood }
+    box at=(.02, 0, z + .78) size=(.12, w, .12) paint=blackwood
+    for i in 0..(n + 1) { box on=(.02, -w / 2 + i * s, z) size=(.15, i == 0 || i == n ? .24 : .15, up) paint=blackwood }
+    for i in 0..n { if !(i == holes.x || i == holes.y) {
+      let c = -w / 2 + (i + .5) * s
+      for e in [-1, 1] { tube path=[(.03, c + e * s * .5, z + .85), (.03, c + e * s * .40, z + 1.6), (.03, c, z + up - .15)] r=.055 bends=3 paint=blackwood }
+    } }
+    for i in 0..(n * 2) { box at=(.12, -w / 2 + (i + .5) * s / 2, z - .10) size=(.34, .15, .18) paint=blackwood }
+  }
+  for i in 0..n { if i == holes.x || i == holes.y { lights count=2 y=(-w / 2 + (i + .5) * s) z=(z + .9) wide=(s * .36) high=1.2 gap=.04 frame=blackwood } }
+}
+
+# The stone foot
+part foot { box on=(x0, y0, 0) size=(w0, d0, base_) paint=darkwall }
+part plinth { box on=(x0, y0, 0) size=(w0 + .26, d0 + .26, .32) paint=trim }
+for f in 0..(floors - 1) {
+  let w = w0 + (f + 1) * step_
+  let d = d0 + (f + 1) * step_
+  let z = base_ + f * up
+  part plaster { box on=(x0, y0, z) size=(w, d, up) paint=ashwall }
+  place at=(x0, y0 + d / 2, 0) turn=90 { studs w=w z=z n=5 holes=(1, 3) }
+  place at=(x0 + w / 2, y0, 0) { studs w=d z=z n=5 holes=(1, 3) }
+  place at=(x0 - w / 2, y0, 0) turn=180 { studs w=d z=z n=5 holes=(1, 3) }
+}
+let w = w0 + (floors - 1) * step_
+let d = d0 + (floors - 1) * step_
+
+# The roof has its gable to the street.
+let rise = great ? 5.0 : 4.3
+part gable { place at=(x0, y0, top_) { prism on=(0, 0, 0) size=(w - .1, d - .1, rise) ridge=y paint=ashwall } }
+place at=(x0, y0, top_) turn=90 { steep_roof at=(0, 0, 0) long=d wide=w tall=rise over=.3 ends=.3 roof=sootslate edge=blackwood }
+place at=(x0, y0 + d / 2, 0) turn=90 {
+  part gable_timber {
+    box at=(.05, 0, top_ + 1.55) size=(.14, w * .62, .15) paint=blackwood
+    box on=(.05, 0, top_ + 2.6) size=(.14, .16, rise - 2.9) paint=blackwood
+    for y in [-1.55, -.8, .8, 1.55] { box on=(.05, y, top_) size=(.13, .14, y * y > 1 ? 1.5 : 2.6 - abs(y) * .4) paint=blackwood }
+  }
+  lights count=2 y=0 z=(top_ + .25) wide=.45 high=1.25 gap=.06 frame=blackwood
+  rose y=0 z=(top_ + 2.15) r=.36 frame=blackwood
+}
+finial at=(x0, y0 + d / 2 + .3, top_ + rise + .1) size=.6
+
+# Needles on the corners, hung out over the street
+for c in [(1, 1), (-1, 1), (1, -1), (-1, -1)] {
+  let x = x0 + c.x * (w / 2 + .05)
+  let y = y0 + c.y * (d / 2 + .05)
+  part drop { cone from=(x, y, top_ - 1.0) to=(x, y, top_ - 1.9) r=.42 r2=.06 paint=blackwood }
+  octagon at=(x, y, top_ - 1.0) r=.42 high=1.7 paint_=ashwall
+  collar at=(x, y, top_ - 1.05) r=.50 high=.16 paint_=blackwood
+  collar at=(x, y, top_ + .62) r=.52 high=.16 paint_=blackwood
+  place at=(x, y, 0) { place turn=90 { place at=(.42, 0, 0) { lancet y=0 z=(top_ - .6) wide=.26 high=.9 frame=blackwood sill=no bar=no } }
+    place at=(.42, 0, 0) { lancet y=0 z=(top_ - .6) wide=.26 high=.9 frame=blackwood sill=no bar=no } }
+  needle at=(x, y, top_ + .76) r=.46 tall=(great ? 3.4 : 2.8) roof=sootslate frame=blackwood rings=1 size=.07
+}
+
+# Ground floor
+place at=(x0, y0 + d0 / 2, 0) turn=90 {
+  portal y=.95 wide=1.1 high=2.05 door_=ravendoor
+  lights count=2 y=-1.05 z=.95 wide=.45 high=1.35
+}
+place at=(x0 - w0 / 2, y0, 0) turn=180 { for y in [-1.1, 1.1] { lights count=2 y=y z=.95 wide=.45 high=1.35 } }
+place at=(x0 + w0 / 2, y0, 0) { lights count=2 y=1.1 z=.95 wide=.45 high=1.35 }
+
+# The low wing with the kitchen
+let wx = 2.6
+let wh = great ? 5.05 : 2.7
+part wing { box on=(wx, y0 - .4, 0) size=(4.0, 3.3, 2.7) paint=darkwall }
+part plinth { box on=(wx, y0 - .4, 0) size=(4.2, 3.5, .32) paint=trim }
+if great {
+  part wing_top { box on=(wx, y0 - .4, 2.7) size=(4.2, 3.5, up) paint=ashwall }
+  place at=(wx, y0 - .4 + 1.75, 0) turn=90 { studs w=4.2 z=2.7 n=4 holes=(1, 2) }
+  place at=(wx + 2.1, y0 - .4, 0) { studs w=3.5 z=2.7 n=3 holes=(1, 1) }
+}
+part wing_gable { prism on=(wx, y0 - .4, wh) size=(4.1, 3.4, 3.0) ridge=x paint=ashwall }
+steep_roof at=(wx, y0 - .4, wh) long=4.1 wide=3.5 tall=3.05 over=.25 ends=.2 roof=sootslate edge=blackwood
+place at=(wx + 2.05, y0 - .4, 0) {
+  lights count=2 y=0 z=.95 wide=.45 high=1.35
+  rose y=0 z=(wh + 1.0) r=.38 frame=blackwood
+}
+place at=(wx, y0 + 1.25, 0) turn=90 { lights count=3 y=-.3 z=.95 wide=.42 high=1.35 }
+finial at=(wx + 2.25, y0 - .4, wh + 3.15) size=.45
+stack at=(wx + .6, y0 - 1.3, wh) high=(wh + 4.1) wide=.8 deep=.75
+
+# The yard: a low wall, barrels and wood
+part wall_ {
+  box on=(2.9, 3.3, 0) size=(3.4, .28, .7) paint=darkwall
+  box on=(2.9, 3.3, .7) size=(3.5, .42, .12) paint=trim
+}
+for x in [1.1, 4.65] { pinnacle at=(x, 3.3) high=1.0 half=.18 tall=.6 }
+part barrels { for p in [(3.5, 2.4), (4.05, 2.1)] {
+  can on=(p.x, p.y, 0) h=.4 r=.24 r2=.29 paint=blackwood
+  can on=(p.x, p.y, .4) h=.4 r=.29 r2=.24 paint=blackwood
+  for z in [.16, .62] { ring at=(p.x, p.y, z) r=.275 thick=.02 paint=iron }
+} }

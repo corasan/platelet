@@ -1,0 +1,129 @@
+# A gothic noble house: the cloister house.
+# Its idea is a row of pointed arches along the street, and tall gables that climb out of a bottle green roof.
+# The family gave a bishop to the church and has not stopped mentioning it. Plot 10 by 8 m, front to the left.
+style sunlit
+use gothic
+param great = 0
+views 4
+
+ramp bottle #0b1411 #14231d #20362d #304c40 #476659 #6d897d
+ramp bone #4d463b #746b5c #99907f #b8af9d #d1c9b8 #e6e0d2
+paint bottleslate = shingles color=bottle base=1.7 rough=.65 size=(.22, .28, .22)
+paint bonewall = stone color=bone base=1.5 rough=.4 size=(.60, .32, .60)
+paint bonetrim = plain color=bone base=1.9 rough=.3
+paint shadewall = stone color=bone base=.9 rough=.4 size=(.60, .32, .60)
+paint flag_ = stone color=stone base=2 rough=.4 size=(.55, .55, .55)
+
+let long = 8.2
+let deep = 3.6
+let y0 = -1.4
+let low = 3.0
+let top_ = great ? 6.1 : 3.3
+let rise = great ? 4.3 : 3.9
+let n = 5
+let s = long / n
+let walk = 1.35
+
+part foot { box on=(0, y0 + walk / 2, 0) size=(long + .4, deep + walk + .4, .22) paint=flag_ }
+part walls {
+  box on=(0, y0, 0) size=(long, deep, top_) paint=bonewall
+  prism on=(0, y0, top_) size=(long - .1, deep, rise) ridge=x paint=bonewall
+}
+steep_roof at=(0, y0, top_) long=long wide=deep tall=rise over=.02 ends=.05 roof=bottleslate edge=bonetrim
+for x in [-1, 1] { finial at=(x * (long / 2 + .05), y0, top_ + rise + .1) size=.5 }
+
+# The walk behind the arches. The front of it is one wall with pointed holes in it.
+let yf = y0 + deep / 2 + walk
+let w = s - .42
+part arcade {
+  box on=(0, yf, .2) size=(long, .34, low - .2) paint=bonewall
+  for i in 0..n {
+    let x = -long / 2 + (i + .5) * s
+    cut box on=(x, yf, 0) size=(w, 1, 1.45) paint=bonewall
+    for k in 0..7 {
+      let h = k * w * .866 / 7
+      cut box on=(x, yf, 1.4 + h) size=(2 * sqrt(w * w - h * h) - w, 1, w * .125) paint=bonewall
+    }
+  }
+}
+for e in [-1, 1] { part side { box on=(e * (long / 2 - .17), yf - walk / 2, low - .9) size=(.34, walk, .9) paint=bonewall } }
+place at=(0, yf + .17, 0) turn=90 {
+  part arches { for i in 0..n { arch_line y=(-long / 2 + (i + .5) * s) z=.2 wide=w high=(1.2 + w * .866) r=.085 out_=.02 paint_=bonetrim } }
+}
+part piers { for i in 0..(n + 1) {
+  let x = -long / 2 + i * s
+  box on=(x, yf + .24, 0) size=(.32, .30, low + .1) paint=bonetrim
+  box on=(x, yf + .24, 0) size=(.46, .46, .35) paint=bonetrim
+} }
+# The middle arch holds the door.
+place at=(0, yf - .05, 0) turn=90 {
+  part door { box on=(0, 0, .2) size=(.12, w, 1.25) paint=blackwood }
+  point_ y=0 z=1.44 wide=w deep=.06 paint_=blackwood
+  part hinges { for z in [.55, 1.25] { box at=(.08, 0, z) size=(.05, w * .85, .06) paint=goldwork } }
+}
+part steps_ { box on=(0, yf + .55, 0) size=(1.9, .75, .12) paint=bonetrim }
+part cornice { box on=(0, yf + .02, low) size=(long + .15, .55, .16) paint=bonetrim }
+
+if great {
+  # A balcony with a stone rail over the arches
+  part balcony {
+    box on=(0, yf - walk / 2, low - .02) size=(long, walk, .14) paint=flag_
+    box on=(0, yf + .02, low + .86) size=(long + .1, .24, .13) paint=bonetrim
+    for i in 0..(n * 4) { box on=(-long / 2 + (i + .5) * long / (n * 4), yf + .02, low + .15) size=(.10, .12, .72) paint=bonetrim }
+  }
+  for i in 0..(n + 1) { pinnacle at=(-long / 2 + i * s, yf + .08) low=(low + .1) high=(low + 1.15) half=.15 tall=.75 shaft=bonetrim frame=bonetrim spike=bonetrim }
+} else {
+  # A roof that leans against the house
+  part lean { place at=(0, yf + .2, low + .14) turn=(-24, 0, 0) { box at=(0, -.92, .05) size=(long + .1, 1.85, .11) paint=bottleslate } }
+  for i in 0..(n + 1) { pinnacle at=(-long / 2 + i * s, yf + .2) low=(low - .1) high=(low + .35) half=.14 tall=.75 shaft=bonetrim frame=bonetrim spike=bonetrim }
+}
+
+# The front of the house: windows, and three gables that climb out of the roof.
+place at=(0, y0 + deep / 2, 0) turn=90 {
+  part shade { box on=(.02, 0, .2) size=(.05, long - .3, low - .2) paint=shadewall }
+  for y in [-3.28, -1.64, 1.64, 3.28] { lancet y=y z=.95 wide=.7 high=1.5 frame=bonetrim }
+  if great { for y in [-1.32, 1.32] { lights count=2 y=y z=3.6 wide=.42 high=1.9 frame=bonetrim } }
+}
+for i in 0..3 {
+  let mid = (i - 1) * 2.65
+  let half = i == 1 ? 1.0 : .82
+  let z = top_ + (great ? .75 : .95)
+  let tip = i == 1 ? 2.6 : 2.1
+  place at=(mid, y0 + deep / 2 + .16, 0) turn=90 {
+    part dormer {
+      box on=(-1.1, 0, top_ - 1.0) size=(2.3, half * 2, z - top_ + 1.0) paint=bonewall
+      prism on=(-1.1, 0, z) size=(2.28, half * 2, tip) ridge=x paint=bonewall
+    }
+    place at=(-1.15, 0, z) { steep_roof at=(0, 0, 0) long=2.1 wide=(half * 2) tall=tip over=.06 roof=bottleslate edge=bonetrim crest=no }
+    place at=(.05, 0, 0) {
+      lights count=2 y=0 z=(z - (great ? 1.7 : 1.05)) wide=(half * .55) high=(great ? 2.2 : 1.75) gap=.08 frame=bonetrim
+      rose y=0 z=(z + tip * .42) r=(half * .27) frame=bonetrim
+      gablet y=0 z=z half=(half + .02) tall=tip out_=.02 frame=bonetrim size=.13
+    }
+    for e in [-1, 1] { pinnacle at=(.05, e * (half + .10)) low=(top_ - .7) high=(z + .1) half=.12 tall=.85 shaft=bonetrim frame=bonetrim spike=bonetrim }
+  }
+}
+
+# The gables, each with one large window
+for side in [0, 180] { place at=((side == 0 ? 1 : -1) * long / 2, y0, 0) turn=side {
+  lights count=3 y=0 z=(great ? 3.6 : 1.1) wide=.52 high=(great ? 2.5 : 2.2) frame=bonetrim
+  if great { lights count=2 y=0 z=1.0 wide=.52 high=1.6 frame=bonetrim }
+  rose y=0 z=(top_ + rise * .32) r=.55 frame=bonetrim
+  for e in [-1, 1] { buttress y=(e * (deep / 2 - .22)) high=(top_ - .3) wide=.44 deep=.55 wall=bonewall frame=bonetrim }
+} }
+
+# A little bell over the ridge
+octagon at=(-1.9, y0, top_ + rise - .5) r=.36 high=1.3 paint_=bonetrim
+for a in [0, 90] { place at=(-1.9, y0, 0) turn=a { place at=(.36, 0, 0) { lancet y=0 z=(top_ + rise + .05) wide=.34 high=.68 frame=bonetrim sill=no bar=no } } }
+collar at=(-1.9, y0, top_ + rise + .78) r=.46 high=.12 paint_=bonetrim
+needle at=(-1.9, y0, top_ + rise + .88) r=.42 tall=(great ? 3.0 : 2.5) roof=bottleslate frame=bonetrim rings=1 size=.08
+stack at=(2.7, y0 - .95, top_) high=(top_ + rise + .5) wall=bonewall frame=bonetrim
+
+# Roses in the yard
+for x in [-2.5, .85, 2.5] {
+  part bed { box on=(x, 3.05, 0) size=(1.25, .6, .26) paint=bonetrim }
+  part roses {
+    leaves on=(x, 3.05, .2) size=(1.2, .55, .55) count=150 leaf=2 paint=needles
+    for i in 0..12 { ball at=(x - .5 + rand(i, x + 3) * 1.0, 3.12 + rand(i, 2) * .2, .5 + rand(i, 3) * .22) r=.05 paint=banner }
+  }
+}

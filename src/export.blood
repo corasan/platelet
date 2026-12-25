@@ -515,7 +515,7 @@ fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs } f
     let text = ""
     for dir in plan.sides() {
         // The turned ones are named after their angle.
-        let turned = ((dir + 1) % 8) * 45
+        let turned = (8 - (dir + 1) % 8) % 8 * 45
         let name = if turned == 0 { base.clone() } else { "${base}_t$turned" }
         let d = one_shot(l.code, take(0, o, o.pose, 0, dir), NONE)?
         text.push(d.relight_folder(name, out)?)
@@ -560,9 +560,9 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
                     sky.push(solid_ | c)
                 } else {
                     sun.push(solid_ | pack(from_linear(a.x), from_linear(a.y), from_linear(a.z)))
-                    // Behind the windows burns a lamp at night, and it is faint.
+                    // Behind the windows burns a lamp at night. The lead between the panes stays darker.
                     let pane = p.flags & PANE != 0
-                    sky.push((if pane { 1509949440u32 } else { 0 }) | pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
+                    sky.push((if pane { byte(clampf(20.0 + p.tone * 38.0, 30.0, 130.0)) << 24 } else { 0 }) | pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
                 }
                 let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
                 let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)

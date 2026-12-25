@@ -6,7 +6,7 @@ the style of a game, from every side and in every pose. You never count pixels, 
     sprig new lantern --style forest      writes lantern.sprig to start from
     sprig look lantern.sprig                   ONE picture with everything, in milliseconds
     sprig guide forest                    the colors and paints of a style (also: sunlit, plain)
-    sprig guide folk                           what a kit can do (also: building, nature)
+    sprig guide folk                           what a kit can do (also: building, nature, gothic)
 
 Work like this: change one thing, look, read the notes, repeat. Show the user the sheet or
 `sprig gif` early, and `--vary roof=red,blue` when it is a matter of taste.
