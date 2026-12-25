@@ -77,7 +77,7 @@ pub fn build(c: Code, ask: Ask) -> Scene fails { Oops } {
     for root in c.roots { m.run_lines(c, root, false, ask.frame)? }
     for s in m.sets {
         if !s.used {
-            fail Oops { file: "--set", line: 0, msg: "no param is called '${s.name}'${near_word(s.name, m.scene.params)}" }
+            fail Oops { file: "--set", line: 0, msg: "no param is called '${s.name}'${near_word(s.name, m.scene.params)}. Put this into the file, and use the name where the value was: param ${s.name} = ${s.value}" }
         }
     }
     let Make { scene, .. } = move m

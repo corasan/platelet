@@ -38,8 +38,9 @@ fn lay_out(cuts: [Cut], wide: u32) -> (Vec<Place>, u32, u32) {
     let area: u64 = 0
     let least: u32 = 1
     for c in cuts { area += (c.w + 1).to_u64() * (c.h + 1).to_u64(); least = std.num.max(least, c.w) }
-    // A sheet that is about square, unless the game wants a fixed width.
-    let width = if wide > 0 { wide } else { std.num.max(least, (area.to_f64().sqrt() * 1.1).ceil().to_u32()) }
+    // A sheet that is about square. Where a game has a widest sheet, a large one takes all of that width.
+    let square = std.num.max(least, (area.to_f64().sqrt() * 1.1).ceil().to_u32())
+    let width = if wide > 0 && square > wide / 2 - 200 { wide } else { square }
     let out: Vec<Place> = [Place { x: 0, y: 0 } for _ in 0..cuts.len()]
     let x: u32 = 0
     let y: u32 = 0

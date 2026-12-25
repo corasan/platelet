@@ -1,5 +1,5 @@
 #!/bin/sh
-# Check, build and draw one file. For working on sprig itself.
+# Checks and builds build/sprig. Prints nothing when all is well.
 set -e
 export PATH="$HOME/.blood/bin:$PATH"
 python3 tools/embed.py >/dev/null

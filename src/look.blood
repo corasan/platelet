@@ -216,6 +216,7 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     let olds = unpack_olds(bytes)
     let now: Vec<Old> = []
     let changed: u32 = 0
+    let met: u32 = 0
     let places: Vec<str> = []
     let parts: Map<str, u32> = Map.new()
     for i in 0..own {
@@ -223,6 +224,7 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         let k = shot.keep(takes[i].label)
         for old in olds {
             if old.key != k.key { continue }
+            met += 1
             let n = differ(old, k)
             if n == 0 { continue }
             changed += 1
@@ -239,7 +241,7 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         }
         now.push(move k)
     }
-    if olds.len() > 0 {
+    if met > 0 {
         if changed == 0 { text.push("nothing changed since the last look\n") } else {
             let list: Vec<(str, u32)> = []
             for part in parts.keys() { list.push((part.clone(), parts.lookup(part) ?? 0)) }

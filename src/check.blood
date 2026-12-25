@@ -100,7 +100,7 @@ pub fn Done.contrast(d: Done) -> Option<Note> {
     }
     if !drawn { return .Some(note("the picture is empty")) }
     if all == 0 { return .None }
-    if same * 100 / all >= 40 { .Some(note("${same * 100 / all}% of it has nearly the color of the ground '${s.ramps[s.ground.to_u64()].name}', so it is hard to see. Use another ramp, or base= one step up or down")) } else { .None }
+    if same * 100 / all >= 60 { .Some(note("${same * 100 / all}% of it has nearly the color of the ground '${s.ramps[s.ground.to_u64()].name}', so it is hard to see. Use another ramp, or base= one step up or down")) } else { .None }
 }
 
 /// Where a body is closest to another point, by walking down its distance.

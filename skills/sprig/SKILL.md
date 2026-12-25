@@ -1,0 +1,23 @@
+---
+name: sprig
+description: Draw or change pixel art for a game (props, people, buildings, trees, effects, animations) with the sprig command. Use for any new or changed sprite, and to show the user pictures of it.
+---
+
+# Pixel art with sprig
+
+1. Run `sprig guide` once. It is the whole language on one page. `sprig guide forest` (or `sunlit`)
+   lists the colors, and `sprig guide folk` (or `building`, `nature`) what a kit can do.
+2. Begin with `sprig new NAME --style forest --kind person`, or copy the closest file in `examples/`.
+3. Change one thing, run `sprig look NAME.sprig`, and open the picture that it names. It shows the asset
+   enlarged, in the game at its real size, at night, as a shape, from all sides, in motion, and what changed.
+   This takes less than a second, so look after every change.
+4. Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
+5. Show the user the sheet early, before the details. For motion send `sprig gif NAME.sprig --pose walk`.
+   When it is a matter of taste, let them choose: `sprig look NAME.sprig --vary roof=red,blue,thatch`.
+6. Export into the game, and commit the `.sprig` file beside it, because the pictures can always be made again:
+   - Everything in one atlas: `sprig export NAME.sprig --to atlas --out assets`
+   - Sun and sky apart, for a game that lights its sprites: `sprig export NAME.sprig --to relight --out pixel`
+   - A scene for Godot: `sprig export NAME.sprig --to godot --out sprites/NAME`
+
+Judge it at real size first. A good shape in SHAPE and a clear outline in GAME matter more than details.
+Never change the exported PNG files by hand. Use a `stamp` for single pixels.

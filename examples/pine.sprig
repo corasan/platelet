@@ -1,3 +1,6 @@
 style forest
 use nature
-pine height=3.1 wide=1.4
+
+# Darker than the usual needles, so that it stands out from the grass.
+paint shade = plain color=pine base=.3 span=3
+pine height=3.1 wide=1.4 needles_=shade
