@@ -305,6 +305,7 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
     let w = shot.frame.w.to_i32()
     let relight = s.style.finish == .Relight
     let dither = if s.style.finish == .Soft { s.style.dither } else { 0.0 }
+    let known: Map<u32, u32> = Map.new()
     for i in 0..shot.frame.px.len() {
         let p = shot.frame.px[i]
         if !solid(p) { shot.argb.push(0); continue }
@@ -320,7 +321,14 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
                 from_linear((c.y * 1.50 + d.y * 0.66) * 0.8) * k,
                 from_linear((c.z * 1.26 + d.z * 0.82) * 0.8) * k,
             )
-            s.style.nearest(hex)
+            match known.lookup(hex) {
+                .Some(c) => c,
+                .None => {
+                    let c = s.style.nearest(hex)
+                    known.insert(hex, c)
+                    c
+                }
+            }
         } else {
             let step = if p.flags & HAND != 0 { p.tone } else { p.tone + weave * dither }
             s.style.color(p.ramp, step)

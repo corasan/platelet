@@ -203,7 +203,10 @@ pub fn motion(name: str, all: [Done], pick: [u64], fps: f32, loops: bool) -> Vec
     let area: u32 = 0
     for c in olds[0].argb { if c != 0 { area += 1 } }
     let fx = all[pick[0]].scene.fx.len() > 0
-    if !fx && best * 100 > area * 14 { out.push(note("$name flickers: $best px change in frame $when and go right back")) }
+    // Where the outline moves too, colors have to change.
+    let still = true
+    for i in 0..n { if edge_moves(olds[i], olds[(i + 1) % n]) * 100 > area * 4 { still = false } }
+    if still && !fx && best * 100 > area * 14 { out.push(note("$name flickers: $best px change in frame $when and go right back")) }
     let s: view Scene = all[pick[0]].scene
     let scale = s.style.scale
     let speed: Vec<f32> = []
@@ -224,7 +227,7 @@ pub fn motion(name: str, all: [Done], pick: [u64], fps: f32, loops: bool) -> Vec
             }
         }
     }
-    if speed.len() >= 2 {
+    if loops && speed.len() >= 2 {
         speed.sort_by() { a, b => a.cmp(b) }
         let usual = speed[speed.len() / 2]
         let way = v3(0.0, 0.0, 0.0)
@@ -261,6 +264,15 @@ fn flips(a: Old, b: Old, c: Old) -> u32 {
             let q = b.at(x, y)
             if p != 0 && q != 0 && p != q && c.at(x, y) == p { n += 1 }
         }
+    }
+    n
+}
+
+/// How many pixels appear or go away.
+fn edge_moves(a: Old, b: Old) -> u32 {
+    let n: u32 = 0
+    for y in 0 - std.num.max(a.ay, b.ay)..std.num.max(a.h.to_i32() - a.ay, b.h.to_i32() - b.ay) {
+        for x in 0 - std.num.max(a.ax, b.ax)..std.num.max(a.w.to_i32() - a.ax, b.w.to_i32() - b.ax) { if (a.at(x, y) == 0) != (b.at(x, y) == 0) { n += 1 } }
     }
     n
 }

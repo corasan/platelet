@@ -47,12 +47,24 @@ pub fn Style.ground_color(s: Style, step: f32, shaded: bool) -> u32 {
     ))
 }
 
+/// The ground has few colors. This remembers the ones that were already worked out.
+struct Known { shaded: bool, steps: Vec<f32>, colors: Vec<u32> }
+
+fn Known.get(mut k: Known, s: Style, step: f32) -> u32 {
+    for i in 0..k.steps.len() { if k.steps[i] == step { return k.colors[i] } }
+    let c = s.ground_color(step, k.shaded)
+    k.steps.push(step)
+    k.colors.push(c)
+    c
+}
+
 /// A piece of ground: quiet patches, and fine lines around every tile.
 pub struct Land { board: Board, step: Vec<f32> }
 
 pub fn Style.land(s: Style, w: u32, h: u32, ax: i32, ay: i32, plain: bool) -> Land {
     let b = Board.new(w, h, 0)
     let steps: Vec<f32> = []
+    let known = Known { shaded: false, steps: [], colors: [] }
     for y in 0..h.to_i32() {
         for x in 0..w.to_i32() {
             let step = s.ground_step
@@ -70,13 +82,14 @@ pub fn Style.land(s: Style, w: u32, h: u32, ax: i32, ay: i32, plain: bool) -> La
                 }
             }
             steps.push(step)
-            b.rgb[(y * w.to_i32() + x).to_u64()] = s.ground_color(step, false)
+            b.rgb[(y * w.to_i32() + x).to_u64()] = known.get(s, step)
         }
     }
     Land { board: move b, step: move steps }
 }
 
 fn Land.shade(mut l: Land, s: Style, shade: Shade, ax: i32, ay: i32) {
+    let known = Known { shaded: true, steps: [], colors: [] }
     for y in 0..shade.h.to_i32() {
         for x in 0..shade.w.to_i32() {
             if !shade.on[(y * shade.w.to_i32() + x).to_u64()] { continue }
@@ -84,7 +97,7 @@ fn Land.shade(mut l: Land, s: Style, shade: Shade, ax: i32, ay: i32) {
             let yy = ay - shade.ay + y
             if xx < 0 || yy < 0 || xx >= l.board.w.to_i32() || yy >= l.board.h.to_i32() { continue }
             let i = (yy * l.board.w.to_i32() + xx).to_u64()
-            l.board.rgb[i] = s.ground_color(l.step[i], true)
+            l.board.rgb[i] = known.get(s, l.step[i])
         }
     }
 }
@@ -119,6 +132,9 @@ fn Shot.bounds(s: Shot, shadow: bool) -> (i32, i32, i32, i32) {
         d = std.num.max(d, y + 1)
     }
     if shadow {
+        // A long evening shadow may leave the picture.
+        let room = std.num.max((l + r) / 2, 12)
+        let most = (l + room, u + room / 2, r + room, d + room / 2)
         for i in 0..s.shade.on.len() {
             if !s.shade.on[i] { continue }
             let x = i.to_i32() % s.shade.w.to_i32() - s.shade.ax
@@ -128,6 +144,8 @@ fn Shot.bounds(s: Shot, shadow: bool) -> (i32, i32, i32, i32) {
             u = std.num.max(u, 0 - y)
             d = std.num.max(d, y + 1)
         }
+        let (ml, mu, mr, md) = most
+        return (std.num.min(l, ml), std.num.min(u, mu), std.num.min(r, mr), std.num.min(d, md))
     }
     (l, u, r, d)
 }
@@ -361,7 +379,7 @@ pub fn Views.sheet(v: Views) -> Board {
     let panels: Vec<Panel> = []
     let d: view Done = v.all[v.main]
     let (l, u, r, dn) = d.shot.bounds(true)
-    let zoom = fit(l + r + 8, u + dn + 8, 470, 440, 8)
+    let zoom = std.num.max(fit(l + r + 8, u + dn + 8, 470, 440, 8), 2)
     let big = d.portrait(true, zoom, 4)
     let n: i32 = 0
     for s in v.spots {
@@ -410,17 +428,21 @@ pub fn Views.sheet(v: Views) -> Board {
         let boards = lined_up(v.all, p.frames, z)
         let names: Vec<str> = []
         for i in 0..n { names.push("$i") }
-        panels.push(Panel { title: p.name.clone(), board: row_of(boards, names, 12) })
-        if n > 1 {
-            // Every map shows what is new compared to the frame before. The first one closes the loop.
-            let maps: Vec<Board> = []
-            let half = std.num.max(z / 2, 1)
-            for i in 0..n {
-                let (m, _) = changes(v.all[p.frames[(i + n - 1) % n]].shot.keep(""), v.all[p.frames[i]].shot.keep(""), half)
-                maps.push(move m)
-            }
-            panels.push(Panel { title: "MOVES", board: row_of(maps, [], 24) })
+        let strip = row_of(boards, names, 12)
+        if n == 1 { panels.push(Panel { title: p.name.clone(), board: move strip }); continue }
+        // Below every frame stands what is new since the frame before. The first one closes the loop.
+        let maps: Vec<Board> = []
+        for i in 0..n {
+            let (m, _) = changes(v.all[p.frames[(i + n - 1) % n]].shot.keep(""), v.all[p.frames[i]].shot.keep(""), std.num.max(z / 2, 1))
+            let cell = Board.new(boards[0].w, std.num.max(boards[0].h / 2, m.h), PAPER)
+            cell.paste(m, (cell.w.to_i32() - m.w.to_i32()) / 2, 0)
+            maps.push(move cell)
         }
+        let below = row_of(maps, [], 12)
+        let both = Board.new(std.num.max(strip.w, below.w), strip.h + below.h, PAPER)
+        both.paste(strip, 0, 0)
+        both.paste(below, 0, strip.h.to_i32())
+        panels.push(Panel { title: "${p.name}, BELOW: WHAT MOVES", board: move both })
     }
     stack(v.title, panels)
 }

@@ -182,6 +182,7 @@ fn Reader.statement(mut r: Reader) -> u32 fails { Oops } {
             r.skip_lines()
         }
         let is_fun = r.eat("=")
+        if is_fun { r.skip_lines() }
         kids[0] = if is_fun { r.value()? } else { r.body()? }
         r.end_line()?
         return r.put(Node { is: if is_fun { .Fun } else { .Def }, line, text: move name, kids: move kids })
@@ -279,8 +280,10 @@ fn Reader.expr(mut r: Reader, floor: u64) -> u32 fails { Oops } {
         let line = r.words[r.at].line
         if r.words[r.at].tok != .Mark { break }
         if floor == 0 && r.eat("?") {
+            r.skip_lines()
             let yes = r.expr(0)?
             r.need(":")?
+            r.skip_lines()
             let no = r.expr(0)?
             left = r.put(Node { is: .Pick, line, kids: [left, yes, no] })
             continue
@@ -291,6 +294,8 @@ fn Reader.expr(mut r: Reader, floor: u64) -> u32 fails { Oops } {
         // "a -b" starts a new value, "a - b" and "a-b" subtract.
         if is == .Sub && r.words[r.at].gap && !r.words[r.at + 1].gap { break }
         r.at += 1
+        // A line that ends with a sign goes on in the next one.
+        r.skip_lines()
         let right = r.expr(weight)?
         left = r.put(Node { is, line, kids: [left, right] })
     }

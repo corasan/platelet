@@ -193,6 +193,8 @@ pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
 /// Finds the nearest body behind every pixel. Fills in depth, body and place.
 pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let eps = 0.12 / cam.scale
+    // The ground hides what is below it. Somebody who leans back stands on his heels, so he is left whole.
+    let ground = !s.floats && s.lean == 0.0 && cam.toward.z > 0.05
     let w = f.w.to_i32()
     let h = f.h.to_i32()
     for id in 0..s.solids.len() {
@@ -223,6 +225,7 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                     let end = (mid - half).max(f.px[i].depth)
                     if start > end {
                         let base = cam.right.mul((x - f.ax).to_f32() / cam.scale + 0.5 / cam.scale).sub(cam.up.mul((y - f.ay).to_f32() / cam.scale + 0.5 / cam.scale))
+                        if ground { end = end.max((0.0 - base.z - 0.5 / cam.scale) / cam.toward.z) }
                         let d = start
                         let steps: u32 = 0
                         while d > end && steps < 80 {

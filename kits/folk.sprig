@@ -258,7 +258,7 @@ def folk_face(eyes, skin, beard, tiny) {
         | MMM
       } }
       if dir == e || dir == w { stamp mouth on=head x=6 y=7 flip=(dir == w) {
-        | MMM
+        | MM
       } }
     }
   }

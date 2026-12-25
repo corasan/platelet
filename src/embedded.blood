@@ -160,7 +160,177 @@ palette #22370a #2a3145 #600e13 #3f3112 #3a3127 #4a2b1b #383236 #2f391c #253e0f 
 palette #460c0c #26260f #1f2727 #371f0d #242637 #1e2e0a #30261f #332c11 #442025 #2c2e23 #322a30 #1e2b4f #3d291a #4c200e #2c330e #263133
 palette #030002 #080605 #100910 #0c1103 #120f0d #121421 #1f100e #111b07 #1c1a19 #2e130f #211c0b #1c1e2b #121c43 #182608 #291f1a #371a1f
 "##
-const BUILT_3: str = r##"# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
+const BUILT_3: str = r##"# Houses, huts and barns out of walls, gables, roofs, doors and windows.
+#
+#   use building
+#   house size=(5, 4) walls=2.4 roof=1.8 wall=lime top=tiles
+#   door side=front at=0
+#   window side=front at=1.6 z=1.4
+#   chimney at=(1, -1) height=1.4
+#
+# front is +x, back is -x, left is +y, right is -y. A house remembers its size, so doors and
+# windows find their wall. One unit is one unit of the style: a metre in "sunlit".
+
+let house_x = 0
+let house_y = 0
+let house_z = 0
+let house_top = 0
+let house_ridge = y
+let house_foot = 0
+let house_beam = bark
+
+# at= moves along the wall, z= up from its foot, and out= away from it.
+def on_wall(side, at, z, away=0) =
+  side == front ? (house_x / 2 + away, at, house_foot + z) :
+  side == back ? (-house_x / 2 - away, -at, house_foot + z) :
+  side == left ? (at, house_y / 2 + away, house_foot + z) : (at, -house_y / 2 - away, house_foot + z)
+def wall_turn(side) = side == front ? 0 : side == back ? 180 : side == left ? 90 : 270
+
+# ridge=y: the ridge runs along y, so front and back have the eaves, left and right the gables.
+def house(size=(5, 4), walls=2.4, roof=1.8, over=.35, wall=bark, top=bark, frame=none, foot=none, foot_height=.3, ridge=y) {
+  let u = person / 1.8
+  house_x = size.x
+  house_y = size.y
+  house_z = walls
+  house_top = roof
+  house_ridge = ridge
+  house_foot = foot == none ? 0 : foot_height
+  house_beam = frame == none ? wall : frame
+  let w = size.x
+  let d = size.y
+  let base = house_foot
+  if foot != none { part foot { box on=0,0,0 size=(w + .16 * u, d + .16 * u, base) paint=foot } }
+  part walls {
+    box on=(0, 0, base) size=(w, d, walls) paint=wall
+    prism on=(0, 0, base + walls) size=(ridge == y ? (w, d, roof) : (w, d, roof)) ridge=ridge paint=wall
+  }
+  if frame != none {
+    part frame {
+      let b = .16 * u
+      for x in [-1, 1] { for y in [-1, 1] { box on=(x * w / 2, y * d / 2, base) size=(b, b, walls) paint=frame } }
+      for x in [-1, 1] { box at=(x * w / 2, 0, base + walls - b / 2) size=(b, d + b, b) paint=frame }
+      for y in [-1, 1] { box at=(0, y * d / 2, base + walls - b / 2) size=(w + b, b, b) paint=frame }
+      # Braces and the rafters of the gables.
+      for e in [-1, 1] {
+        if ridge == y {
+          for x in [-1, 1] {
+            beam from=(x * w / 2, e * d / 2, base + walls) to=(0, e * d / 2, base + walls + roof) size=(b, b) paint=frame
+            beam from=(x * w * .5, e * (d / 2), base + walls * .45) to=(x * w * .28, e * (d / 2), base + walls) size=(b * .8, b) paint=frame
+          }
+          box on=(0, e * d / 2, base + walls) size=(b, b, roof * .92) paint=frame
+        } else {
+          for y in [-1, 1] {
+            beam from=(e * w / 2, y * d / 2, base + walls) to=(e * w / 2, 0, base + walls + roof) size=(b, b) paint=frame
+            beam from=(e * (w / 2), y * d * .5, base + walls * .45) to=(e * (w / 2), y * d * .28, base + walls) size=(b, b * .8) paint=frame
+          }
+          box on=(e * w / 2, 0, base + walls) size=(b, b, roof * .92) paint=frame
+        }
+      }
+    }
+  }
+  gable_roof size=size z=(base + walls) height=roof over=over ridge=ridge paint_=top edge=(frame == none ? wall : frame)
+}
+
+# Two slopes that hang over the walls, with a board along each gable and a cap on the ridge.
+def gable_roof(size, z, height, over=.35, ridge=y, paint_=bark, edge=bark, thick=.14) {
+  let u = person / 1.8
+  let run = (ridge == y ? size.x : size.y) / 2
+  let long = (ridge == y ? size.y : size.x) + over * 2
+  let slope = height / run
+  let th = thick * u
+  let reach_ = run + over
+  let steep = atan2(height, run)
+  let wide = sqrt(reach_ * reach_ + (reach_ * slope) * (reach_ * slope))
+  part roof {
+    place at=(0, 0, z + height + th * .6) turn=(ridge == y ? 0 : 90) {
+      for e in [-1, 1] {
+        place turn=(0, e * steep, 0) { box at=(e * wide / 2, 0, 0) size=(wide, long, th) paint=paint_ }
+        for g in [-1, 1] {
+          place turn=(0, e * steep, 0) { box at=(e * wide / 2, g * long / 2, -.02 * u) size=(wide, .08 * u, th + .10 * u) paint=edge }
+        }
+      }
+      can from=(0, -long / 2, .02 * u) to=(0, long / 2, .02 * u) r=(.10 * u) paint=paint_
+    }
+  }
+}
+
+# A roof with four slopes and a point or a short ridge.
+def hip_roof(size, z, height, over=.35, paint_=bark) {
+  part roof { box on=(0, 0, z) size=(size.x + over * 2, size.y + over * 2, height) taper=.12 paint=paint_ }
+}
+
+def door(side=front, at=0, wide=.95, high=1.95, paint_=bark, frame=none, arch=no) {
+  let u = person / 1.8
+  let w = wide * u
+  let h = high * u
+  require h <= house_z + house_foot "This door is higher than the wall. Use a lower high=, or higher walls="
+  let f = frame == none ? house_beam : frame
+  place at=on_wall(side, at, 0) turn=wall_turn(side) {
+    part door {
+      box on=(.02 * u, 0, 0) size=(.10 * u, w, h) paint=paint_
+      ball at=(.09 * u, w * .33, h * .48) r=(.045 * u) paint=iron_of
+    }
+    part doorframe {
+      for e in [-1, 1] { box on=(.05 * u, e * (w / 2 + .06 * u), 0) size=(.18 * u, .13 * u, h + .10 * u) paint=f }
+      box on=(.06 * u, 0, h) size=(.22 * u, w + .34 * u, .15 * u) paint=f
+    }
+  }
+}
+
+def window(side=front, at=0, z=1.1, wide=.8, high=.8, glass=pane_of, frame=none, shutters=none, lit=no) {
+  let u = person / 1.8
+  let w = wide * u
+  let h = high * u
+  let f = frame == none ? house_beam : frame
+  let g = lit ? lamp_of : glass
+  place at=on_wall(side, at, z * u) turn=wall_turn(side) {
+    part window {
+      box on=(.02 * u, 0, 0) size=(.06 * u, w, h) paint=g
+      box on=(.05 * u, 0, 0) size=(.06 * u, .06 * u, h) paint=f
+      for e in [-1, 1] { box on=(.05 * u, e * w / 2, 0) size=(.12 * u, .10 * u, h) paint=f }
+      box on=(.06 * u, 0, h) size=(.15 * u, w + .16 * u, .10 * u) paint=f
+      box on=(.08 * u, 0, -.10 * u) size=(.22 * u, w + .22 * u, .10 * u) paint=f
+      if shutters != none { for e in [-1, 1] { box on=(.05 * u, e * (w / 2 + .24 * u), 0) size=(.08 * u, .36 * u, h) paint=shutters } }
+    }
+  }
+}
+
+# at= is a place on the floor plan. The chimney grows through the roof there.
+def chimney(at=(0, 0), wide=.6, over=.7, paint_=bark, smoke=none) {
+  let u = person / 1.8
+  let far = house_ridge == y ? abs(at.x) / (house_x / 2) : abs(at.y) / (house_y / 2)
+  let top = house_foot + house_z + house_top + over * u
+  part chimney {
+    box on=(at.x, at.y, house_foot) size=(wide * u, wide * u, top - house_foot) paint=paint_
+    box on=(at.x, at.y, top - .12 * u) size=((wide + .16) * u, (wide + .16) * u, .14 * u) paint=paint_
+  }
+  out smoke_at = (at.x, at.y, top)
+  if smoke != none { fx smoke at=smoke_at size=(.9 * u, 2.2 * u) color=smoke }
+}
+
+# Steps that go down from a door.
+def stairs(side=front, at=0, wide=1.2, high=.6, count=3, paint_=bark) {
+  let u = person / 1.8
+  place at=on_wall(side, at, -house_foot) turn=wall_turn(side) {
+    part stairs {
+      for i in 0..count { box on=(.14 * u + i * .26 * u, 0, 0) size=(.28 * u, wide * u, high * u * (count - i) / count) paint=paint_ }
+    }
+  }
+}
+
+def fence(from, to, posts=4, high=1, paint_=bark) {
+  let u = person / 1.8
+  part fence {
+    for i in 0..posts { box on=mix(from, to, i / (posts - 1)) size=(.12 * u, .12 * u, high * u) paint=paint_ }
+    for z in [.4, .8] { beam from=(from + (0, 0, z * high * u)) to=(to + (0, 0, z * high * u)) size=(.05 * u, .10 * u) paint=paint_ }
+  }
+}
+
+paint iron_of = metal color=steel base=1.6
+paint lamp_of = glow color=fire base=3.6
+paint pane_of = glass color=coal base=2 size=(.16, .16, .16)
+"##
+const BUILT_4: str = r##"# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
 # One call draws somebody in every pose, from all eight sides:
 #
 #   style forest
@@ -420,20 +590,120 @@ def folk_face(eyes, skin, beard, tiny) {
         | MMM
       } }
       if dir == e || dir == w { stamp mouth on=head x=6 y=7 flip=(dir == w) {
-        | MMM
+        | MM
       } }
     }
   }
 }
 "##
-const BUILT_4: str = r##""##
+const BUILT_5: str = r##"# Trees, bushes, rocks and grass. Sizes are in units of the style.
+#
+#   use nature
+#   tree height=2.4 crown=1.6           a round tree
+#   pine height=3 wide=1.2              a cone of needles
+#   bush size=.6      rock size=.5      grass count=30 wide=.8      stump
+
+def tree(height=2.4, crown=1.6, trunk=.10, leaves_=foliage, bark_=bark, lumps=5, at=(0, 0, 0)) {
+  let u = person
+  let r = crown / 2
+  let z = height - r
+  place at=at {
+    part trunk {
+      tube path=[(0, 0, 0), (.02 * u, .01 * u, z * .5), (0, 0, z)] r=[trunk * 1.5, trunk, trunk * .6] paint=bark_
+      for i in 0..4 {
+        let a = i * 90 + 30 + rand(i, 1) * 40
+        rod from=(0, 0, z * .62) to=(cos(a) * r * .6, sin(a) * r * .6, z + r * .1) r=(trunk * .5) r2=(trunk * .25) paint=bark_
+        rod from=(0, 0, trunk) to=(cos(a) * trunk * 2.6, sin(a) * trunk * 2.6, 0) r=(trunk * .6) r2=(trunk * .3) paint=bark_
+      }
+    }
+    part crown {
+      leaves at=(0, 0, z) size=(crown, crown, crown * .85) count=(crown * crown / px / px * .55) leaf=3 paint=leaves_
+      for i in 0..lumps {
+        let a = i / lumps * 360 + rand(i, 2) * 50
+        let q = crown * (.45 + rand(i, 3) * .18)
+        leaves at=(cos(a) * r * .72, sin(a) * r * .72, z + (rand(i, 4) - .45) * r * .9) size=(q, q, q * .85) count=(q * q / px / px * .5) leaf=3 seed=(i + 1) paint=leaves_
+      }
+    }
+  }
+}
+
+def pine(height=3, wide=1.2, trunk=.09, needles_=needles, bark_=bark, at=(0, 0, 0)) {
+  place at=at {
+    part trunk { can on=0,0,0 h=(height * .5) r=trunk r2=(trunk * .5) paint=bark_ }
+    part needles {
+      let tiers = 4
+      for i in 0..tiers {
+        let w = wide * (1 - i / tiers * .72)
+        let h = height * .38
+        let z = height * .14 + i * height * .165
+        leaves on=(0, 0, z) size=(w, w, h) shape=cone count=(w * h / px / px * 1.5) leaf=3 seed=i paint=needles_
+      }
+    }
+  }
+}
+
+def bush(size=.6, leaves_=foliage, berries=none, at=(0, 0, 0)) {
+  place at=at {
+    part bush {
+      for i in 0..3 {
+        let a = i * 120 + rand(i, 5) * 60
+        let q = size * (.62 + rand(i, 6) * .2)
+        leaves on=(cos(a) * size * .24, sin(a) * size * .24, 0) size=(q, q, q * .85) count=(q * q / px / px * .8) leaf=3 seed=i paint=leaves_
+      }
+    }
+    if berries != none {
+      part berries { for i in 0..7 { ball at=(sin(i * 51) * size * .42, cos(i * 51) * size * .42, size * (.2 + rand(i, 7) * .35)) r=(px * 1.3) paint=berries } }
+    }
+  }
+}
+
+def rock(size=.5, paint_=cobble, at=(0, 0, 0)) {
+  place at=at {
+    part rock {
+      for i in 0..4 {
+        let a = i * 97 + rand(i, 8) * 40
+        let q = size * (i == 0 ? .8 : .35 + rand(i, 9) * .2)
+        let far = i == 0 ? 0 : size * .36
+        box on=(cos(a) * far, sin(a) * far, -q * .18) size=(q, q * .85, q * .8) turn=(rand(i, 10) * 24 - 12, rand(i, 11) * 24 - 12, a) round=(q * .16) taper=.72 paint=paint_
+      }
+    }
+  }
+}
+
+def grass(count=30, wide=.8, high=.2, leaves_=foliage) {
+  part grass {
+    for i in 0..count {
+      let a = rand(i, 12) * 360
+      let r = sqrt(rand(i, 13)) * wide / 2
+      let h = high * (.6 + rand(i, 14) * .6)
+      rod from=(cos(a) * r, sin(a) * r, 0) to=(cos(a) * (r + h * .3), sin(a) * (r + h * .3), h) r=(px * .7) r2=(px * .3) paint=leaves_
+    }
+  }
+}
+
+def stump(r=.16, high=.22, bark_=bark, top=bark) {
+  part stump {
+    can on=0,0,0 h=high r=(r * 1.15) r2=r paint=bark_
+    can on=(0, 0, high) h=(px * 1.2) r=(r * .9) paint=top
+    for i in 0..5 { rod from=(0, 0, r * .4) to=(cos(i * 72) * r * 1.8, sin(i * 72) * r * 1.8, 0) r=(r * .35) r2=(r * .12) paint=bark_ }
+  }
+}
+"##
+const BUILT_6: str = r##"# Somebody to stand beside things, so that you see how large they are.
+use folk
+folk hair=brown shirt=red trousers=coal
+"##
+const BUILT_7: str = r##""##
 
 pub fn built_in() -> Vec<Built> {
     [
         Built { name: "styles/forest", text: BUILT_0 },
         Built { name: "styles/plain", text: BUILT_1 },
         Built { name: "styles/sunlit", text: BUILT_2 },
-        Built { name: "kits/folk", text: BUILT_3 },
-        Built { name: "docs/guide", text: BUILT_4 },
+        Built { name: "kits/building", text: BUILT_3 },
+        Built { name: "kits/folk", text: BUILT_4 },
+        Built { name: "kits/nature", text: BUILT_5 },
+        Built { name: "kits/person", text: BUILT_6 },
+        Built { name: "docs/guide", text: BUILT_7 },
     ]
 }
