@@ -34,14 +34,16 @@ middle one of nine runs each, with the start of the program and the writing of t
 
 | | four cores | one core |
 |---|---|---|
-| look at a prop (chest) | 14 ms | 14 ms |
-| look at a house (cottage) | 123 ms | 126 ms |
-| change the hair, see 8 sides and 4 poses | 56 ms | 86 ms |
-| change the hair, export all 272 sprites | 105 ms | 280 ms |
-| GIF of a walk from 8 sides | 87 ms | 146 ms |
-| check all examples | 324 ms | 505 ms |
+| look at a prop (chest) | 15 ms | 17 ms |
+| look at a simple house (cottage) | 421 ms | 1071 ms |
+| change the hair, see 8 sides and 4 poses | 70 ms | 106 ms |
+| change the hair, export all 272 sprites | 129 ms | 343 ms |
+| GIF of a walk from 8 sides | 97 ms | 174 ms |
+| check the examples in the style forest | 679 ms | 1911 ms |
 
-A house takes as long with one core, because it is a single picture and one core draws one picture.
+The style `sunlit` takes longer because of its light (see below). A look with all four sides and four cores takes 0.6 s for the
+market or the wagon, 2 to 2.5 s for the watermill, and about 4 s for the ruin with its oak or for a gothic house.
+Detail comes before speed here: `--near PART` is the quick way to work on one part.
 
 ## How it works
 
@@ -62,8 +64,17 @@ result looks like pixel art and not like a small photo.
 Every pixel has 16 samples. 64 lights stand around the sky, and each one has a depth map: a picture from the light that
 says how far it sees. A sample that lies behind that distance is in its shadow, so hollows and deep windows get dark by
 themselves. Sunlight that the ground throws back and the color of nearby walls are added. The 16 samples then become one
-crisp pixel. This costs 1 to 3 seconds for each side of a large
-house, and the other styles don't use it.
+crisp pixel. This costs up to a second for each side of a large
+house, and the other styles don't use it. At the end every color is looked up in the
+palette of the style, with a fixed pattern where it lies between two.
+
+**Trees grow** (`src/grow.blood`). A trunk splits into limbs and limbs into twigs, each thinner than the one before and bent
+by a random stream that starts from `seed`. Leaves are flat ovals at the twigs, many thousands of them, drawn after the
+shapes. A random stream with a fixed start is why the same file always gives the same tree.
+
+**A reference is measured, not copied** (`src/like.blood`). `sprig look FILE --like PICTURE` cuts both pictures into squares
+of 8 pixels and takes the mean step in brightness between neighbors. A square that is calmer than the calmest tenth of
+the reference is marked in red. That finds bare walls, but it can't tell good detail from noise.
 
 **Then come the rules of a pixel artist** (`src/finish.blood`): one dark line around things, softer lines inside,
 no single stray pixels, faces placed by hand. A style picks one of these sets:

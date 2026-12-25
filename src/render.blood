@@ -286,7 +286,8 @@ fn Prim.hull(p: Prim) -> V3 {
 
 /// A ray into the box around a shape. Everything a ray needs is worked out once for all pixels.
 @derive(Copy)
-struct Gate { half: V3, from: V3, dx: V3, dy: V3, way: V3 }
+/// A box around a shape, as rays of a camera meet it, and the pixels that it can cover.
+struct Gate { half: V3, from: V3, dx: V3, dy: V3, way: V3, left: f32, right: f32, top: f32, foot: f32 }
 
 fn Prim.gate(p: Prim, cam: Camera, fat: f32) -> Gate {
     let k = 1.0 / p.spot.s
@@ -298,6 +299,7 @@ fn Prim.gate(p: Prim, cam: Camera, fat: f32) -> Gate {
         dx: p.spot.unturn(cam.right).mul(k),
         dy: p.spot.unturn(cam.up).mul(k),
         way: p.spot.unturn(cam.toward).mul(k),
+        left: 0.0, right: 0.0, top: 0.0, foot: 0.0,
     }
 }
 
@@ -327,6 +329,9 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let w = f.w.to_i32()
     let h = f.h.to_i32()
     let gates: Vec<Gate> = []
+    // Where the ray of every pixel enters and leaves those boxes.
+    let starts: Vec<f32> = []
+    let ends: Vec<f32> = []
     let order: Vec<u64> = [i for i in 0..s.solids.len()]
     // What stands in front comes first, so that most of what is behind is never searched.
     if s.style.finish == .Relight {
@@ -356,10 +361,14 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let my = f.ay.to_f32() - p.spot.t.dot(cam.up) * cam.scale
             let rx = (g.dx.x.abs() * g.half.x + g.dx.y.abs() * g.half.y + g.dx.z.abs() * g.half.z) * q
             let ry = (g.dy.x.abs() * g.half.x + g.dy.y.abs() * g.half.y + g.dy.z.abs() * g.half.z) * q
-            left = left.min(mx - rx)
-            right = right.max(mx + rx)
-            top = top.min(my - ry)
-            foot = foot.max(my + ry)
+            g.left = mx - rx
+            g.right = mx + rx
+            g.top = my - ry
+            g.foot = my + ry
+            left = left.min(g.left)
+            right = right.max(g.right)
+            top = top.min(g.top)
+            foot = foot.max(g.foot)
             gates.push(g)
         }
         let first = s.prims[b.first.to_u64()]
@@ -369,18 +378,34 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         let x1 = std.num.min((right + 0.5).ceil().to_i32(), w)
         let y0 = std.num.max((top - 0.5).floor().to_i32(), 0)
         let y1 = std.num.min((foot + 0.5).ceil().to_i32(), h)
+        if x1 <= x0 || y1 <= y0 { continue }
+        let wide = x1 - x0
+        starts.truncate(0)
+        ends.truncate(0)
+        for _ in 0..wide * (y1 - y0) { starts.push(-1000000.0); ends.push(1000000.0) }
+        for g in gates {
+            let gx0 = std.num.max((g.left - 0.5).floor().to_i32(), x0)
+            let gx1 = std.num.min((g.right + 0.5).ceil().to_i32(), x1)
+            for y in std.num.max((g.top - 0.5).floor().to_i32(), y0)..std.num.min((g.foot + 0.5).ceil().to_i32(), y1) {
+                let v = 0.0 - ((y - f.ay).to_f32() + 0.5) / cam.scale
+                for x in gx0..gx1 {
+                    let (a, z) = g.pass(((x - f.ax).to_f32() + 0.5) / cam.scale, v)
+                    if a < z { continue }
+                    let k = ((y - y0) * wide + x - x0).to_u64()
+                    starts[k] = starts[k].max(a)
+                    ends[k] = ends[k].min(z)
+                }
+            }
+        }
         let y = y0
         while y < y1 {
             let v = 0.0 - ((y - f.ay).to_f32() + 0.5) / cam.scale
             let x = x0
             while x < x1 {
                 let u = ((x - f.ax).to_f32() + 0.5) / cam.scale
-                let start: f32 = -1000000.0
-                let end: f32 = 1000000.0
-                for g in gates {
-                    let (a, z) = g.pass(u, v)
-                    if a >= z { start = start.max(a); end = end.min(z) }
-                }
+                let k = ((y - y0) * wide + x - x0).to_u64()
+                let start = starts[k]
+                let end = ends[k]
                 let i = (y * w + x).to_u64()
                 end = end.max(f.px[i].depth)
                 if start > end {

@@ -112,8 +112,8 @@ def pumpkin(at, size=.4, seed=1) {
     rod from=(at + (0, 0, size * .62)) to=(at + (size * .07, size * .05, size * .86)) r=(size * .06) r2=(size * .04) paint=barkgray
   }
 }
-# A wheel that stands across y, like on a cart. `turn` rolls it.
-def wheel(at, r=.55, spokes=10, turn=0, thick=.07) {
+# A cartwheel that stands across y, like on a cart. `turn` rolls it.
+def cartwheel(at, r=.55, spokes=10, turn=0, thick=.07) {
   place at=at turn=(90, 0, 0) { place turn=(0, 0, turn) {
     part wheel {
       ring at=(0, 0, 0) r=(r - thick * .6) thick=(thick * .62) paint=spoke
@@ -163,7 +163,7 @@ def stall(at, turn=0, long=2.6, cloth_=awning, goods=[redfruit, greenfruit, gold
 # Two wheels, a bed of boards and two shafts that rest on the ground.
 def cart(at, turn=0, load=hay) {
   place at=at turn=(0, 0, turn) {
-    for e in [-1, 1] { wheel at=(0, e * .66, .55) r=.55 turn=(e * 9) }
+    for e in [-1, 1] { cartwheel at=(0, e * .66, .55) r=.55 turn=(e * 9) }
     part cart {
       rod from=(0, -.72, .55) to=(0, .72, .55) r=.04 paint=iron
       place at=(0, 0, .66) turn=(0, 7, 0) {

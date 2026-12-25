@@ -39,6 +39,10 @@ part hook { tube path=[(.25, 0, .86), (.27, 0, .83), (.25, 0, .80)] r=.012 paint
 | `lathe` | `path=[(radius, height), ...]` turned around the middle, `sides=8` for corners: barrels, pots, wells |
 | `plate` | `path=[(along, height), ...]` an outline cut from a board, `thick=`: flags, arches, stars. `cut plate` makes a window |
 | `leaves` | `size= count=200 leaf=2 fill=.35 shape=ball|cone`: a crown out of single leaves |
+| `grow oak`, `grow pine` | a whole tree: `at= tall= seed= paint=bark leaves=oakleaves`, see below |
+| `boulder` | `on= size= seed= cuts= lean=`: a rock with broken faces, each seed another one |
+| `sheet` | `size=long,wide sag=.2 wave=.03 folds=5`: cloth that hangs between poles, such as an awning or a tent |
+| `tiles` | `size=long,slope tile=.25,.3 loose=.5 seed=`: single slates or boards that overlap. y runs up from the eave |
 
 Everywhere: `on=` puts the foot there, `at=` the middle. `turn=30` or `turn=x,y,z` in degrees,
 `blend=.03` melts into the shape before it, `paint=`.
@@ -58,8 +62,9 @@ box on=0,0,0 size=(2, 2, 1.2) paint=oakwood
 prism on=(0, 0, 1.2) size=(2.4, 2.4, 1) paint=roofing
 ```
 Materials: plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail
-dirt, and with their own light: glow crystal burning. `stained` is glass in lead: its six steps are six colors.
+dirt rock bark, and with their own light: glow crystal burning. `stained` is glass in lead: its six steps are six colors.
 `base` is the step in half light, `span` the contrast, `rough` the grain, `low`/`high` the limits,
+`age` how much weather it shows (0 is new: no lichen, rain streaks or worn edges), `stripe=.28` stripes with `also`,
 `also` a second ramp (moss, joints, or without `moss=` one stone or shingle in six), `wear` and `moss` from 0 to 1, `size` one plank or stone.
 A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
 
@@ -73,8 +78,30 @@ look after each step. `sprig look house.sprig --near portal` shows one part up c
 3. Edges: a foot, corner stones, a board along the gable, something on the ridge and on every tip.
 4. Every large face gets something of its own: a window, a dormer, a band, a flag, ivy. The note "is bare" says where.
 5. Life: three or four things from `use clutter` in one or two groups, and one `lamp at= power=9` at the door.
-Set `size=` of stones and shingles so that one piece is 6 to 12 pixels wide. `kits/gothic.sprig` and
-`examples/gothic_*.sprig` show all of it.
+6. Compare. `sprig look mill.sprig --like PICTURE` (a PNG, or a folder from `--to relight`) puts both
+   side by side, says in numbers what is different, and marks in red where yours is emptier. Take something of the
+   same kind and size. It measures how much there is to see, not whether it looks good, so judge the shapes yourself.
+
+Set `size=` of stones and shingles so that one piece is 6 to 12 pixels wide. Things that are made of pieces look
+best when they are: single boards in a `for` with a little `rand` in each, single stones in an arch, `tiles` on a roof.
+Copy from `examples/watermill.sprig` (a house), `ruin` (stone, a statue, a tree), `herbalist` (many
+small things) and `gothic_*`.
+
+```sprig
+style sunlit
+use trees
+use clutter
+old_oak at=(-2, -2, 0) tall=6 seed=5
+boulder on=(1.6, -.6, 0) size=(1.4, 1.1, 1) seed=4 paint=crag
+stall at=(.4, 1.6, 0) goods=[redfruit, greenfruit]
+place at=(3.4, 1, 1) { tiles at=(0, 0, 0) turn=(45, 0, 180) size=(1.6, 1.2) tile=(.22, .3) paint=slates }
+floats
+```
+`use trees` has old_oak young_oak autumn_oak birch willow apple dead_tree spruce, each with `tall=` and `seed=`.
+They are short for `grow`, whose other handles are `r reach lean limbs levels wild droop open clear leaf count spread
+bare twigs fruit fruits`. `sprig look FILE --vary seed=1,2,3,4` helps to pick one, when the file has `param seed = 1`.
+`use clutter` has barrel crate sack bench bush pot logs ivy basket pumpkin cartwheel awning_on stall cart paling herbs.
+Both are made for the style sunlit. For the others use `nature` and `building`.
 
 ## Motion
 A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.

@@ -9,13 +9,15 @@ fn picture_of(path: str, s: Style) -> Old needs { std.sys.Fs } fails { Oops } {
     let lit = is_there("$path/sun.png") && is_there("$path/sky.png")
     let first = if lit { "$path/sun.png" } else { path.clone() }
     if !first.ends_with(".png") { fail wrong("--like needs a PNG, or a folder with sun.png and sky.png, not '$path'") }
-    let img = image.decode(std.sys.Fs.read(first) catch { _ => fail wrong("I can't read $first") }, image.Caps.default()) catch { _ => fail wrong("$first is not a picture that I can read") }
+    let bytes = std.sys.Fs.read(first) catch { _ => fail wrong("I can't read $first") }
+    let img = image.decode(bytes, image.Caps.default()) catch { _ => fail wrong("$first is not a picture that I can read") }
     let argb: Vec<u32> = []
     for i in 0..(img.w * img.h).to_u64() {
         argb.push(if img.pixels[i * 4 + 3] < 128 { 0 } else { 4278190080 | img.pixels[i * 4].to_u32() << 16 | img.pixels[i * 4 + 1].to_u32() << 8 | img.pixels[i * 4 + 2].to_u32() })
     }
     if lit {
-        let dome = image.decode(std.sys.Fs.read("$path/sky.png") catch { _ => fail wrong("I can't read $path/sky.png") }, image.Caps.default()) catch { _ => fail wrong("$path/sky.png is not a picture that I can read") }
+        let more = std.sys.Fs.read("$path/sky.png") catch { _ => fail wrong("I can't read $path/sky.png") }
+        let dome = image.decode(more, image.Caps.default()) catch { _ => fail wrong("$path/sky.png is not a picture that I can read") }
         if dome.w != img.w || dome.h != img.h { fail wrong("sun.png and sky.png of $path have different sizes") }
         let swatch = s.swatch()
         for i in 0..argb.len() {
@@ -242,7 +244,7 @@ fn look_like(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
     }
     let share = quiet * 100 / std.num.max(me.cells.len(), 1)
     text.push("  quiet squares: $share%, theirs 10%\n")
-    if share > 12 {
+    if share > 15 {
         let list: Vec<(str, u32, i32, i32)> = []
         for p in parts.keys() { let (n, x, y) = parts.lookup(p) ?? (0, 0, 0); list.push((p.clone(), n, x, y)) }
         list.sort_by() { a, b => { let (_, x, _, _) = a; let (_, y, _, _) = b; y.cmp(x) } }

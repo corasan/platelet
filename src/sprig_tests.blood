@@ -95,6 +95,23 @@ test "a style with a palette shows only its own colors" {
     }
 }
 
+test "a reference shows where an asset is too empty" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        // The same wall, once out of stones and once bare.
+        put("full.sprig", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=rubble }\n")
+        put("bare.sprig", "style sunlit\npart wall { box on=(0, 0, 0) size=(3, 3, 3) paint=stone }\n")
+        let _ = run(["export", "full.sprig", "--to", "relight", "--out", "art"])?
+        let same = say("look full.sprig --like art/full")
+        assert same.contains("fine detail") && same.contains("alike")
+        assert !same.contains("less than theirs")
+        let bare = say("look bare.sprig --like art/full")
+        assert bare.contains("less than theirs: divide large faces")
+        assert bare.contains("'wall' has")
+        let lost = say("look bare.sprig --like art/nothing.png")
+        assert lost.contains("I can't read art/nothing.png")
+    }
+}
+
 test "hidden eyes and stray pixels are found, with their line" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         put("a.sprig", "style forest\npart head { ball at=(0, 0, .5) r=.25 paint=skin }\npart hat { ball at=(.1, 0, .55) r=.3 paint=red }\nkey K=[ink, 0]\nstamp eyes on=head at=(.2, 0, .5) {\n  | K..K\n}\n")

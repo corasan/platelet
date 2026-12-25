@@ -1,29 +1,5 @@
-# A tall fir: rings of hanging branches, wide at the foot.
+# A tall pine.
 style sunlit
-
-ramp fir #0c1b08 #14290d #1f3b14 #2e501e #44682e #668748
-paint green_ = plain color=fir base=1.7 span=2.2
-paint barky = wood color=brown base=1.2 rough=.8
-
-place scale=.64 {
-part trunk { can on=(0, 0, 0) h=12 r=.34 r2=.05 paint=barky }
-part branches {
-  for tier in 0..18 {
-    let t = tier / 18
-    let r = 4.0 * (1 - t) + .35
-    let z = 1.75 + tier * .64
-    let n = round(5 + 6 * (1 - t))
-    for i in 0..n {
-      let a = (i + rand(tier) + rand(i, tier) * .6) / n * 360
-      let long = r * (.62 + rand(i, tier, 2) * .5)
-      for k in 1..6 {
-        let q = k / 5
-        let w = mix(1.25, .75, q) * (.75 + long * .18)
-        let b = a + (rand(i, tier, k) - .5) * 26
-        leaves at=(cos(b) * long * q, sin(b) * long * q, z - q * q * long * .26 + (rand(k, i, tier) - .5) * .3) size=(w, w, w * .7) count=(w * w * 120) leaf=3 seed=(tier * 90 + i * 6 + k) paint=green_
-      }
-    }
-  }
-  leaves at=(0, 0, 12.7) size=(.55, .55, 1.4) shape=cone count=90 leaf=2 paint=green_
-}
-}
+views 1
+use trees
+spruce tall=9 seed=2

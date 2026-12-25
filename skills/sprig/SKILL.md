@@ -11,8 +11,10 @@ description: Draw or change pixel art for a game (props, people, buildings, tree
 3. Change one thing, run `sprig look NAME.sprig`, and open the picture that it names. It shows the asset
    enlarged, in the game at its real size, at night, as a shape, from all sides, in motion, and what changed.
    This takes less than a second, so look after every change. A large building
-   in the style sunlit takes about 10 seconds, but `--near PART` shows one part up close, day and night, in 2.
+   in the style sunlit takes 2 to 5 seconds, but `--near PART` shows one part up close, day and night, in 1.
    For a building, follow "Detail" in `sprig guide`, and don't stop while a wall or a roof is still bare.
+   Then put it beside art of the game that has the same kind and size: `sprig look NAME.sprig --like art/cottage.png`.
+   Work on the red squares and on every line that doesn't say "alike", unless the difference is what you want.
 4. Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
 5. Show the user the sheet early, before the details. For motion send `sprig gif NAME.sprig --pose walk`.
    When it is a matter of taste, let them choose: `sprig look NAME.sprig --vary roof=red,blue,thatch`.

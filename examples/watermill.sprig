@@ -160,7 +160,7 @@ part bearing { box on=(wx + .82, 0, 0) size=(.3, .5, 1.62) taper=.8 paint=foot }
 sack at=(.25, 2.75, 0) size=.5
 sack at=(.02, 3.2, 0) size=.46 turn=50
 sack at=(.62, 3.12, 0) size=.42 turn=110
-wheel at=(-1.45, 2.22, .5) r=.5 turn=11
+cartwheel at=(-1.45, 2.22, .5) r=.5 turn=11
 barrel at=(-2.2, 2.6, 0)
 ivy at=(-2.3, 2.0, 0) turn=90 wide=1.0 high=3.4
 logs at=(2.35, 3.0, 0) turn=80 long=.8 rows=2

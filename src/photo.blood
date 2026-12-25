@@ -73,7 +73,7 @@ fn Scene.rig(s: Scene, layer: u32) -> Rig needs { std.tasks.Tasks } {
 const LAMP_REACH: f32 = 5.0
 
 /// How much light of the lamps falls on a point, for a white wall.
-fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3) -> f32 {
+fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3, mut near: Vec<u32>) -> f32 {
     let sum: f32 = 0.0
     for k in 0..s.lamps.len() {
         let l = s.lamps[k]
@@ -83,13 +83,24 @@ fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3) -> f32 {
         let to = d.mul(1.0 / far)
         let face = n.dot(to)
         if face <= 0.0 { continue }
+        // Only what the way to the lamp touches can stand in it.
+        let from = p.add(n.mul(0.02))
+        near.truncate(0)
+        for id in rig.near[k] {
+            let b = s.solids[id.to_u64()]
+            let v = b.mid.sub(from)
+            let along = clampf(v.dot(to), 0.0, far)
+            let away = v.sub(to.mul(along))
+            let lim = b.reach + 0.005
+            if away.dot(away) < lim * lim { near.push(id) }
+        }
         let t: f32 = 0.04
         let open = true
         let steps: u32 = 0
         while t < far - 0.16 && steps < 24 {
-            let q = p.add(n.mul(0.02)).add(to.mul(t))
+            let q = from.add(to.mul(t))
             let gap: f32 = 1.0
-            for id in rig.near[k] {
+            for id in near {
                 let b = s.solids[id.to_u64()]
                 let away = q.sub(b.mid)
                 let lim = b.reach + gap
@@ -189,12 +200,13 @@ fn Scene.band(s: Scene, rig: Rig, cam: Camera, layer: u32, w: i32, h: i32, ax: i
     s.shade(mut f, fine, layer)
     s.big_leaves(mut f, fine, layer)
     let out: Vec<Cell4> = []
-    for y in 0..h { for x in 0..w { out.push(s.develop_pixel(rig, f, x, y)) } }
+    let near: Vec<u32> = []
+    for y in 0..h { for x in 0..w { out.push(s.develop_pixel(rig, f, x, y, mut near)) } }
     out
 }
 
 /// Draws 16 samples together. A pixel is there when half of them are.
-fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
+fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: Vec<u32>) -> Cell4 {
     let none = v3(0.0, 0.0, 0.0)
     let count: f32 = 0.0
     let sun = none
@@ -229,7 +241,7 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
                 let shine = c.x.max(c.y).max(c.z)
                 lamp += if s.is_stained(p) { shine * PANE_POWER } else { (shine * 5.0).min(PANE_POWER) }
             }
-            if s.lamps.len() > 0 && (sx + sy) % 2 == 0 { lamp += 2.0 * c.x.max(c.y) * s.lamplight(rig, p.p, p.n) }
+            if s.lamps.len() > 0 && (sx + sy) % 2 == 0 { lamp += 2.0 * c.x.max(c.y) * s.lamplight(rig, p.p, p.n, mut near) }
             let away = (sx * 2 - FINE + 1).abs() + (sy * 2 - FINE + 1).abs()
             if away < least { least = away; best = p }
         }

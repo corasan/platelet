@@ -19,8 +19,8 @@ let long = 3.4
 let half = .92
 
 for e in [-1, 1] {
-  wheel at=(1.05, e * 1.06, .46) r=.46 turn=8
-  wheel at=(-1.05, e * 1.06, .58) r=.58 turn=(20 + e * 5) spokes=12
+  cartwheel at=(1.05, e * 1.06, .46) r=.46 turn=8
+  cartwheel at=(-1.05, e * 1.06, .58) r=.58 turn=(20 + e * 5) spokes=12
 }
 part frame {
   for x in [-1.05, 1.05] { can from=(x, -1.05, x > 0 ? .46 : .58) to=(x, 1.05, x > 0 ? .46 : .58) r=.05 paint=timber }

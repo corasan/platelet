@@ -14,7 +14,7 @@ rows = [
     ("change the hair, see 8 sides and 4 poses", None),
     ("change the hair, export all 272 sprites", "export"),
     ("GIF of a walk from 8 sides", ["gif", PERSON, "--pose", "walk", "--dir", "all"]),
-    ("check all examples", ["check"] + ["examples/" + f for f in sorted(os.listdir("examples"))]),
+    ("check the examples in the style forest", ["check"] + ["examples/" + f for f in sorted(os.listdir("examples")) if "style forest" in open("examples/" + f).read()]),
 ]
 def run(args, one):
     start = time.perf_counter()
