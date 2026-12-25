@@ -378,7 +378,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge:
     let hue = s.style.blend(ramp, tone)
     let gray = luma(hue)
     // Pieces differ much. A plain wall or a beam is one large piece, and two of them must not look like two materials.
-    let vary_ = match c.look { .Plaster => 0.15, .Wood | .Cloth => 0.45, _ => 1.0 }
+    let vary_ = match c.look { .Plaster => 0.15, .Wood | .Cloth => 0.45, _ => 1.0 } * c.vary
     let much = 1.0 + (0.65 * own_luck - 0.30) * vary_
     let warm = (own_luck * 13.0 % 1.0 - 0.5) * 0.14 * vary_
     hue = v3((gray + (hue.x - gray) * much) * (1.0 + warm), gray + (hue.y - gray) * much, (gray + (hue.z - gray) * much) * (1.0 - warm))

@@ -98,7 +98,7 @@ no single stray pixels, faces placed by hand. A style picks one of these sets:
 |---|---|---|
 | `soft` | props | a little dither, bright edges |
 | `inked` | people and animals | a black outline and flat steps |
-| `relight` | games with their own light | sun and sky in separate pictures, so that a game can mix them for each hour |
+| `relight` | games with their own light | sun and sky in separate pictures, so that a game can mix them for each hour. The ground gets a soft shadow and the light of lamps |
 
 **A pose is a function of time.** `t` runs from 0 to 1, and the joints are computed from it. Nothing is drawn twice, so
 all eight sides and all frames always fit together. A new haircut needs one word, and not 272 new pictures.

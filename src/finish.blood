@@ -12,6 +12,7 @@ pub struct Shot {
     sky: Vec<V3>,
     /// Light of lamps and lit windows at night, from 0 to 1.
     lamp: Vec<f32>,
+    floor: Floor,
     /// Hand pixels that something covers: which stamp, how many of its pixels are gone, and what covers them.
     lost: Vec<Lost>,
 }
@@ -45,7 +46,7 @@ pub fn Scene.shoot(s: Scene, layer: u32) -> Shot needs { std.tasks.Tasks } {
     s.leaf_clouds(mut f, cam, layer)
     let map = s.sun_map(layer)
     let shade = if s.shadow && !s.floats { s.ground_shadow(map, cam) } else { Shade { w: 0, h: 0, ax: 0, ay: 0, on: [] } }
-    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], lost: [] }
+    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], floor: no_floor(), lost: [] }
     match s.style.finish {
         .Soft => { s.dark_side(mut shot.frame, map); s.light_edges(mut shot.frame) }
         .Inked => { s.settle(mut shot.frame); s.ink_lines(mut shot.frame) }

@@ -114,7 +114,7 @@ fn Scene.stand(mut s: Scene, by: Spot) {
 fn plain_paint(ramp: u32) -> Paint {
     Paint {
         look: .Plain, ramp, also: ramp, base: 1.6, span: 2.8, rough: 0.35, low: 0.0, high: 9.0,
-        size: v3(0.2, 0.2, 0.2), seed: 0, wear: 0.0, moss: 0.0, glow: false, lit: true, stripe: 0.0, age: 0.6,
+        size: v3(0.2, 0.2, 0.2), seed: 0, wear: 0.0, moss: 0.0, glow: false, lit: true, stripe: 0.0, age: 0.6, vary: 1.0,
     }
 }
 
@@ -981,12 +981,13 @@ fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {
     let moss = m.num_arg(c, at, mut a, "moss", 0.0)?
     let stripe = m.num_arg(c, at, mut a, "stripe", 0.0)?
     let age = m.num_arg(c, at, mut a, "age", 0.6)?
+    let vary = m.num_arg(c, at, mut a, "vary", 1.0)?
     let glow = m.flag_arg(c, at, mut a, "glow", glows)?
     let lit = m.flag_arg(c, at, mut a, "lit", true)?
-    a.done(c, "color also base span rough low high size seed wear moss stripe age glow lit")?
+    a.done(c, "color also base span rough low high size seed wear moss stripe age vary glow lit")?
     m.scene.paints.push(Paint {
         look, also, base: base.to_f32(), span: span.to_f32(), rough: rough.to_f32(), low: low.to_f32(), high: high.to_f32(),
-        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, stripe: stripe.to_f32(), age: age.to_f32(), ..p
+        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, stripe: stripe.to_f32(), age: age.to_f32(), vary: vary.to_f32(), ..p
     })
     m.paint_ids.insert(first.sym, (m.scene.paints.len() - 1).to_u32())
 }

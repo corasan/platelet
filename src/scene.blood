@@ -80,6 +80,8 @@ pub struct Paint {
     stripe: f32,
     /// What rain and years did, from 0 to 1. Only in games that light their sprites themselves.
     age: f32,
+    /// How much its stones, shingles or boards differ in color, from 0 to 1. Only in games that light their sprites themselves.
+    vary: f32,
 }
 
 /// Something that somebody could carry away, or that turns: a barrel, a mill wheel. Nothing may run into it.

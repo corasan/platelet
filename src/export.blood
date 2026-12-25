@@ -527,10 +527,11 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
     let s: view Shot = d.shot
     let cam = d.scene.style.camera()
     // Room for the shadow too.
-    let l = std.num.max(s.frame.ax, s.shade.ax) + 1
-    let u = std.num.max(s.frame.ay, s.shade.ay) + 1
-    let w = l + std.num.max(s.frame.w.to_i32() - s.frame.ax, s.shade.w.to_i32() - s.shade.ax) + 1
-    let h = u + std.num.max(s.frame.h.to_i32() - s.frame.ay, s.shade.h.to_i32() - s.shade.ay) + 1
+    let (fl, fu, fr, fd) = s.floor.bounds()
+    let l = std.num.max(std.num.max(s.frame.ax, s.shade.ax), fl) + 1
+    let u = std.num.max(std.num.max(s.frame.ay, s.shade.ay), fu) + 1
+    let w = l + std.num.max(std.num.max(s.frame.w.to_i32() - s.frame.ax, s.shade.w.to_i32() - s.shade.ax), fr) + 1
+    let h = u + std.num.max(std.num.max(s.frame.h.to_i32() - s.frame.ay, s.shade.h.to_i32() - s.shade.ay), fd) + 1
     let near: f32 = -1000.0
     let far: f32 = 1000.0
     for p in s.frame.px { if p.flags & HIT != 0 { near = near.max(p.depth); far = far.min(p.depth) } }
@@ -565,7 +566,7 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
                 let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
                 let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)
                 gauge.push(solid_ | (code >> 8) << 16 | (code & 255) << 8 | snow)
-                form.push(solid_ | byte(p.n.dot(cam.right) * 127.5 + 127.5) << 16 | byte(p.n.dot(cam.up) * 127.5 + 127.5) << 8 | 235)
+                form.push(solid_ | byte(p.n.dot(cam.right) * 127.5 + 127.5) << 16 | byte(p.n.dot(cam.up) * 127.5 + 127.5) << 8 | d.scene.gloss(p))
             } else {
                 sun.push(0)
                 sky.push(0)
@@ -575,7 +576,8 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
             let sx = gx + s.shade.ax
             let sy = gy + s.shade.ay
             let dark = sx >= 0 && sy >= 0 && sx < s.shade.w.to_i32() && sy < s.shade.h.to_i32() && s.shade.on[(sy * s.shade.w.to_i32() + sx).to_u64()]
-            ground.push(solid_ | (if dark { 0u32 } else { 255 }) << 16 | (if dark { 205u32 } else { 255 }) << 8)
+            let (air, warm) = s.floor.at(gx, gy)
+            ground.push(solid_ | (if dark { 0u32 } else { 255 }) << 16 | byte(air * 255.0) << 8 | byte(warm * 255.0))
         }
     }
     let wu = w.to_u32()
@@ -602,6 +604,42 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
         if !is_there(stub) { let _ = save(stub, bytes_of(LOSSLESS))? }
     }
     say_saved(name, 1, wu, hu, n, files.len(), folder)
+}
+
+/// How far the soft shadow and the light of lamps reach from the origin: left, up, right and down, in pixels.
+fn Floor.bounds(f: Floor) -> (i32, i32, i32, i32) {
+    let (l, u, r, d) = (0i32, 0i32, 0i32, 0i32)
+    for y in 0..f.h.to_i32() {
+        for x in 0..f.w.to_i32() {
+            let i = (y * f.w.to_i32() + x).to_u64()
+            if f.sky[i] > 0.985 && f.lamp[i] < 0.02 { continue }
+            l = std.num.max(l, f.ax - x)
+            r = std.num.max(r, x - f.ax + 1)
+            u = std.num.max(u, f.ay - y)
+            d = std.num.max(d, y - f.ay + 1)
+        }
+    }
+    (l, u, r, d)
+}
+
+/// The sky and the lamps on a pixel of the ground, counted from the origin.
+fn Floor.at(f: Floor, x: i32, y: i32) -> (f32, f32) {
+    let (i, j) = (x + f.ax, y + f.ay)
+    if i < 0 || j < 0 || i >= f.w.to_i32() || j >= f.h.to_i32() { return (1.0, 0.0) }
+    let k = (j * f.w.to_i32() + i).to_u64()
+    (f.sky[k], f.lamp[k])
+}
+
+/// How rough a surface is, from 0 to 255. Games use it for the shine of glass, of metal and of wet stone.
+fn Scene.gloss(s: Scene, p: Px) -> u32 {
+    if p.solid == NONE { return 235 }
+    match s.paints[s.prims[s.solids[p.solid.to_u64()].first.to_u64()].paint.to_u64()].look {
+        .Glass | .Stained | .Crystal => 70,
+        .Metal | .Mail => 110,
+        .Stone | .Brick | .Shingles => 204,
+        .Rock | .Planks | .Wood => 215,
+        _ => 235,
+    }
 }
 
 /// A small square picture for buttons.

@@ -1354,6 +1354,7 @@ Materials: plain cloth stone brick wood planks shingles thatch metal hair skin p
 dirt rock bark, and with their own light: glow crystal burning. `stained` is glass in lead: its six steps are six colors.
 `base` is the step in half light, `span` the contrast, `rough` the grain, `low`/`high` the limits,
 `age` how much weather it shows (0 is new: no lichen, rain streaks or worn edges), `stripe=.28` stripes with `also`,
+`vary` how much single stones, shingles and boards differ in color (1; 0 is all alike),
 `also` a second ramp (moss, joints, or without `moss=` one stone or shingle in six), `wear` and `moss` from 0 to 1, `size` one plank or stone.
 A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
 

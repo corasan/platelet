@@ -110,7 +110,9 @@ fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3, mut near: Vec<u32>) -> f32 
             t += gap.max(0.02)
             steps += 1
         }
-        if open { sum += face * l.power / (39.48 * far * far) }
+        // It fades before it ends, or its light would have an edge.
+        let left = 1.0 - far * far / (LAMP_REACH * LAMP_REACH)
+        if open { sum += face * l.power / (39.48 * far * far) * left }
     }
     sum
 }
@@ -173,7 +175,8 @@ fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks
     let f = s.canvas(cam, layer, 3)
     let rig = s.rig(layer)
     let shade = if s.shadow && !s.floats { s.ground_shadow(rig.sun, cam) } else { Shade { w: 0, h: 0, ax: 0, ay: 0, on: [] } }
-    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], lost: [] }
+    let floor = s.floor_light(rig, f, cam)
+    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], floor: move floor, lost: [] }
     let w = shot.frame.w.to_i32()
     let h = shot.frame.h.to_i32()
     let ax = shot.frame.ax
@@ -191,6 +194,86 @@ fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks
         }
     }
     shot
+}
+
+/// The light that reaches the ground around the asset: a share of the sky, and what lamps throw on it.
+pub struct Floor { w: u32, h: u32, ax: i32, ay: i32, sky: Vec<f32>, lamp: Vec<f32> }
+
+pub fn no_floor() -> Floor { Floor { w: 0, h: 0, ax: 0, ay: 0, sky: [], lamp: [] } }
+
+/// How far around the asset its soft shadow is looked for, in metres.
+const SOFT_REACH: f32 = 2.5
+/// The ground is measured at every third pixel. What is between them is blended, because this light is soft.
+const FLOOR_STEP: i32 = 3
+/// More sky than this counts as all of it, so that the soft shadow ends without an edge.
+const FULL_SKY: f32 = 0.94
+
+fn Scene.floor_light(s: Scene, rig: Rig, f: Frame, cam: Camera) -> Floor needs { std.tasks.Tasks } {
+    if !s.shadow || s.floats || cam.up.z > 0.999 { return no_floor() }
+    let more = (SOFT_REACH * cam.scale).to_i32()
+    let x0 = 0 - f.ax - more
+    let x1 = f.w.to_i32() - f.ax + more
+    let y0 = 0 - f.ay - more
+    let y1 = f.h.to_i32() - f.ay + more
+    for l in s.lamps {
+        let x = (l.at.dot(cam.right) * cam.scale).to_i32()
+        let y = (0.0 - v3(l.at.x, l.at.y, 0.0).dot(cam.up) * cam.scale).to_i32()
+        let r = (LAMP_REACH * cam.scale).to_i32()
+        x0 = std.num.min(x0, x - r)
+        x1 = std.num.max(x1, x + r)
+        y0 = std.num.min(y0, y - r)
+        y1 = std.num.max(y1, y + r)
+    }
+    let across = (x1 - x0) / FLOOR_STEP + 2
+    let down = (y1 - y0) / FLOOR_STEP + 2
+    let rows: Vec<i32> = [j for j in 0..down]
+    let lines = std.tasks.par_map_dynamic(rows, 8) { j =>
+        let line: Vec<(f32, f32)> = []
+        let near: Vec<u32> = []
+        for i in 0..across {
+            // Where the ray of this pixel meets the ground.
+            let q = cam.right.mul((x0 + i * FLOOR_STEP).to_f32() / cam.scale).sub(cam.up.mul((y0 + j * FLOOR_STEP).to_f32() / cam.scale))
+            line.push(s.on_floor(rig, q.sub(cam.toward.mul(q.z / cam.toward.z)), mut near))
+        }
+        line
+    }
+    let points: Vec<(f32, f32)> = []
+    for line in move lines { for p in line { points.push(p) } }
+    let w = (x1 - x0).to_u32()
+    let h = (y1 - y0).to_u32()
+    let sky: Vec<f32> = Vec.with_capacity((w * h).to_u64())
+    let lamp: Vec<f32> = Vec.with_capacity((w * h).to_u64())
+    for y in 0..h.to_i32() {
+        for x in 0..w.to_i32() {
+            let k = (y / FLOOR_STEP * across + x / FLOOR_STEP).to_u64()
+            let u = (x % FLOOR_STEP).to_f32() / FLOOR_STEP.to_f32()
+            let v = (y % FLOOR_STEP).to_f32() / FLOOR_STEP.to_f32()
+            let (a, e) = points[k]
+            let (b, f_) = points[k + 1]
+            let (c, g) = points[k + across.to_u64()]
+            let (d, t) = points[k + across.to_u64() + 1]
+            sky.push((a * (1.0 - u) + b * u) * (1.0 - v) + (c * (1.0 - u) + d * u) * v)
+            lamp.push((e * (1.0 - u) + f_ * u) * (1.0 - v) + (g * (1.0 - u) + t * u) * v)
+        }
+    }
+    Floor { w, h, ax: 0 - x0, ay: 0 - y0, sky: move sky, lamp: move lamp }
+}
+
+/// The light on one point of the ground: how much of the sky, and how much of the lamps.
+fn Scene.on_floor(s: Scene, rig: Rig, p: V3, mut near: Vec<u32>) -> (f32, f32) {
+    let up = v3(0.0, 0.0, 1.0)
+    let from = p.add(up.mul(0.05))
+    let soft: f32 = 1.4 / s.style.scale
+    let all: f32 = 0.0
+    let open: f32 = 0.0
+    for l in rig.sky {
+        let k = l.to.z
+        all += k
+        let id = l.map.blocker(from, soft)
+        if id == OPEN { open += k } else if id != NONE { open += k * 0.45 * luma(rig.hues[s.prims[s.solids[id.to_u64()].first.to_u64()].paint.to_u64()]) }
+    }
+    let lamp = if s.lamps.len() == 0 { 0.0f32 } else { clampf(s.lamplight(rig, p, up, mut near) * 0.25, 0.0, 1.0).sqrt() }
+    ((open / all / FULL_SKY).min(1.0), lamp)
 }
 
 fn Scene.band(s: Scene, rig: Rig, cam: Camera, layer: u32, w: i32, h: i32, ax: i32, ay: i32) -> Vec<Cell4> {

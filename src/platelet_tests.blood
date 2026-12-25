@@ -95,6 +95,22 @@ test "a style with a palette shows only its own colors" {
     }
 }
 
+test "the ground gets a soft shadow and the light of lamps" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        let l = load_text("t.platelet", "style sunlit\nbox on=0,0,0 size=(3, 3, 3) paint=boards\nlamp at=(2.2, 0, 1.5) power=10\n")?
+        let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 7, seed: 0, sets: [], label: "" }, NONE)?
+        let cam = d.scene.style.camera()
+        let ends: Vec<(f32, f32)> = []
+        for p in [v3(1.7, 0.0, 0.0), v3(1.6, 7.5, 0.0)] {
+            ends.push(d.shot.floor.at((p.dot(cam.right) * cam.scale).to_i32(), (0.0 - p.dot(cam.up) * cam.scale).to_i32()))
+        }
+        let (close, lit) = ends[0]
+        let (away, dark) = ends[1]
+        assert close < 0.8 && away > 0.95
+        assert lit > 0.1 && dark < 0.02
+    }
+}
+
 test "a reference shows where an asset is too empty" {
     provide { std.tasks.PoolTasks, std.sys.MemFs } {
         // The same wall, once out of stones and once bare.
