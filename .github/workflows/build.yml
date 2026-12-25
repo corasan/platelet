@@ -7,6 +7,10 @@ on:
     tags: ["v*"]
   pull_request:
   workflow_dispatch:
+    inputs:
+      tag:
+        description: A release to build the downloads for, such as v0.1.0. Empty only tests.
+        default: ""
 
 permissions:
   contents: read
@@ -19,11 +23,14 @@ env:
   BLOOD_VERSION: 0.0.22
   # Any 64-bit processor. The default needs one from 2013 or later, and is less than a tenth faster.
   BLOOD_CPU: generic
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 jobs:
   build:
     name: build ${{ matrix.name }}
-    runs-on: ${{ matrix.on }}
+    # Releases use the maintainer's own Mac, because GitHub's can take long to get. Pull requests must never
+    # run there: they carry code from strangers.
+    runs-on: ${{ matrix.name == 'macos-arm64' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && fromJSON('["self-hosted", "macOS", "ARM64"]') || matrix.on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -35,11 +42,17 @@ jobs:
           # No Intel Macs: with Blood 0.0.22 the program starts there, but can't make a folder.
           - { name: macos-arm64, on: macos-15, target: "" }
     steps:
-      - uses: actions/checkout@v7
-      - name: A tag has to fit the version in package.blood
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: A home folder of its own, so that nothing is left on the machine
         run: |
-          grep -q "version: \"${GITHUB_REF_NAME#v}\"" package.blood
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
+      - name: A tag has to fit the version in package.blood
+        if: env.TAG != ''
+        run: |
+          grep -q "version: \"${TAG#v}\"" package.blood
       - name: Install Blood
         run: |
           curl -fsSL https://blood-lang.org/install.sh -o "$RUNNER_TEMP/install-blood.sh"
@@ -61,9 +74,9 @@ jobs:
 
   # Installs each download like a user does, on a machine without Blood, and draws with it.
   try:
-    name: try ${{ matrix.name }} on ${{ matrix.on }}
+    name: try ${{ matrix.name }}
     needs: build
-    runs-on: ${{ matrix.on }}
+    runs-on: ${{ matrix.name == 'macos-arm64' && (github.ref_type == 'tag' || github.event_name == 'workflow_dispatch') && fromJSON('["self-hosted", "macOS", "ARM64"]') || matrix.on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -73,7 +86,13 @@ jobs:
           - { name: linux-arm64, on: ubuntu-22.04-arm }
           - { name: macos-arm64, on: macos-15 }
     steps:
+      - name: A home folder of its own, so that nothing is left on the machine
+        run: |
+          mkdir -p "$RUNNER_TEMP/home"
+          echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag }}
       - uses: actions/download-artifact@v8
         with:
           name: platelet-${{ matrix.name }}
@@ -107,7 +126,7 @@ jobs:
           exit "${bad:-0}"
 
   release:
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.ref_type == 'tag' || inputs.tag != ''
     needs: same
     runs-on: ubuntu-24.04
     permissions:
@@ -123,7 +142,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
         run: |
           cd dist
           sha256sum *.tar.gz > SHA256SUMS
