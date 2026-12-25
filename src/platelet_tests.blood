@@ -233,7 +233,7 @@ test "light between a roof and its wall is found, and an overhang is fine" {
 test "the program carries the same styles, kits and guide as the folders" {
     provide { std.sys.Host } {
         for b in built_in() {
-            let ending = if b.name.starts_with("docs/") { "md" } else { "platelet" }
+            let ending = if b.name.starts_with("styles/") || b.name.starts_with("kits/") { "platelet" } else { "md" }
             // When this fails, run tools/build.sh.
             assert read_text("${b.name}.$ending") == .Some(b.text.clone())
         }

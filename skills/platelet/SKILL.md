@@ -7,7 +7,8 @@ description: Draw or change pixel art for a game (props, people, buildings, tree
 
 1. Run `platelet guide` once. It is the whole language on one page. `platelet guide forest` (or `sunlit`)
    lists the colors, and `platelet guide folk` (or `building`, `nature`) what a kit can do.
-2. Begin with `platelet new NAME --style forest --kind person`, or copy the closest file in `examples/`.
+2. Begin with `platelet new NAME --style forest --kind person`, or copy the closest one of the
+   [examples](https://github.com/corasan/platelet/tree/main/examples).
 3. Change one thing, run `platelet look NAME.platelet`, and open the picture that it names. It shows the asset
    enlarged, in the game at its real size, at night, as a shape, from all sides, in motion, and what changed.
    This takes less than a second, so look after every change. A large building

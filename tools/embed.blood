@@ -1,4 +1,4 @@
-/// Puts the styles, the kits and the guide into src/embedded.blood, so that the program is one file.
+/// Puts the styles, the kits, the guide, the skill and the version into src/embedded.blood, so that the program is one file.
 /// Run it from the top folder: blood run tools/embed.blood
 namespace embed
 
@@ -8,15 +8,24 @@ fn list_in(folder: str) -> Vec<str> needs { std.sys.Fs } fails { std.sys.IoError
     ["$folder/${n[0..n.len() - 9]}" for n in names]
 }
 
+/// The version in package.blood.
+fn version() -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    for line in std.sys.Fs.read_text("package.blood")?.lines() {
+        if line.trim().starts_with("version:") { return line.split("\"")[1].clone() }
+    }
+    fail std.Malformed { at: 0 }
+}
+
 fn pack() needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
     let names: Vec<str> = []
     for folder in ["styles", "kits"] { for n in list_in(folder)? { names.push(n.clone()) } }
     names.push("docs/guide")
-    let out = "/// Made by tools/embed.blood from styles/, kits/ and docs/guide.md. Don't change it by hand.\nnamespace platelet\n\npub struct Built { name: str, text: str }\n\n"
+    names.push("skills/platelet/SKILL")
+    let out = "/// Made by tools/embed.blood from styles/, kits/, docs/guide.md, the skill and package.blood. Don't change it by hand.\nnamespace platelet\n\npub const VERSION: str = \"${version()?}\"\n\npub struct Built { name: str, text: str }\n\n"
     let list = ""
     let i: u64 = 0
     for name in names {
-        let ending = if name.starts_with("docs/") { "md" } else { "platelet" }
+        let ending = if name.starts_with("styles/") || name.starts_with("kits/") { "platelet" } else { "md" }
         let text = std.sys.Fs.read_text("$name.$ending")?
         // These two end a raw string in Blood.
         assert !text.contains("\"##")

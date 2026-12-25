@@ -4,6 +4,7 @@ namespace platelet
 pub fn guide(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
     if o.files.len() == 0 { return Answer { text: built_text("docs/guide") ?? "", pictures: [] } }
     let name = base_name(o.files[0])
+    if name == "skill" { return Answer { text: built_text("skills/platelet/SKILL") ?? "", pictures: [] } }
     let found = find_file("", "use", name)
     if find_file("", "style", name) is .Some(_) { found = .None }
     let code = load_text("guide", if found is .Some(_) { "style plain\nuse $name\n" } else { "style $name\n" })?
