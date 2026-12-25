@@ -1,0 +1,19 @@
+# Printed in one color: near black, bone white and blood red, with the light set in dots.
+name ink
+scale 100
+camera tilt=30 turn=45
+sun (-.62, .55, .62)
+person 1
+tile (96, 48, 56)
+max_height 8
+fps 10
+finish soft
+dither .9
+ramp ink #060606 #090909 #0c0c0c #121212 #1a1a1a #242424
+ramp red #16040a #4a0a18 #94142a #dc1f3a #ff5468 #ffe9e4
+ramp bone #0c0c0c #262524 #55534f #918e86 #cbc7bc #f6f2e8
+ground ink step=0
+ramp skin #2a1410 #83503a #bd8063 #e2a67f #f4bf98 #fbd9b9
+ramp coal #0a0a0e #1c1e25 #2f323c #474b57 #696e7a #a0a4ad
+ramp brown #20130f #452a1f #704631 #996644 #c08e5f #e5c08e
+ramp leather #160c08 #3b231a #5e3825 #7f5234 #9f6e46 #c49765

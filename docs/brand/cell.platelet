@@ -1,0 +1,32 @@
+# A platelet: smooth on one side, and already turning into pixels on the other.
+style ink
+paint wet = plain color=red base=.55 span=4.6 rough=0
+shadow no
+floats
+views 1
+
+let s = .115
+let R = 1.15
+# Half the thickness of the cell at a distance from its middle: thin in the middle, thick near the rim.
+def half(r) = r >= R ? 0 : .33 * sqrt(max(0, 1 - (r / R) * (r / R))) * (.25 + 1.9 * (r / R) * (r / R))
+# Where the smooth part ends in each row.
+def edge(i) = floor(.6 + 2.6 * noise(i * .37) + i * .3)
+
+place at=(0, 0, 1.6) turn=(0, 40, 45) {
+  part body {
+    lathe path=[(0, -0.0825), (0.15, -0.0924), (0.3, -0.121), (0.42, -0.155), (0.54, -0.195), (0.64, -0.23), (0.74, -0.262), (0.82, -0.281), (0.9, -0.29), (0.97, -0.284), (1.03, -0.26), (1.08, -0.218), (1.12, -0.154), (1.14, -0.0919), (1.15, 0), (1.14, 0.0919), (1.12, 0.154), (1.08, 0.218), (1.03, 0.26), (0.97, 0.284), (0.9, 0.29), (0.82, 0.281), (0.74, 0.262), (0.64, 0.23), (0.54, 0.195), (0.42, 0.155), (0.3, 0.121), (0.15, 0.0924), (0, 0.0825)] paint=wet
+    for i in -11..11 { cut box at=(i * s, edge(i) * s - 2, 0) size=(s * 1.12, 4, 2) }
+  }
+  part pixels {
+    for i in -11..11 {
+      for j in 1..24 {
+        let y = (edge(i) - j + .5) * s
+        let r = sqrt(i * s * i * s + y * y)
+        let far = max(0, j - 1) / 13
+        if half(r) > .03 && rand(i * 31 + j) > far * far * 1.1 {
+          box at=(i * s * (1 + far * .12), y * (1 + far * far * .6), (rand(i * 7 + j * 13) - .4) * far * .6) size=(s * .9, s * .9, mix(half(r) * 2, s * .9, min(1, far * 1.6))) paint=wet
+        }
+      }
+    }
+  }
+}
