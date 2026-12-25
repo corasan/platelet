@@ -37,25 +37,31 @@ pub const ALARM: u32 = 16733525     // #ff5555
 
 /// The plain color of the ground, in the sun or in the shade.
 pub fn Style.ground_color(s: Style, step: f32, shaded: bool) -> u32 {
-    if s.finish != .Relight { return s.color(s.ground, if shaded { step - 1.0 } else { step }) }
-    let c = s.blend(s.ground, step)
-    let sun = if shaded { 0.0 } else { s.sun.unit().z * SUN_POWER }
-    s.nearest(pack(
-        from_linear((c.x * 1.62 * sun + c.x * 0.56) * 0.8),
-        from_linear((c.y * 1.50 * sun + c.y * 0.66) * 0.8),
-        from_linear((c.z * 1.26 * sun + c.z * 0.82) * 0.8),
-    ))
+    let known = s.grounds(shaded)
+    known.get(s, step, 1, 0)
 }
 
-/// The ground has few colors. This remembers the ones that were already worked out.
-struct Known { shaded: bool, steps: Vec<f32>, colors: Vec<u32> }
+/// The ground has few steps. This remembers how bright they are, and the colors of the palette next to them.
+struct Known { shaded: bool, steps: Vec<f32>, lit: Vec<V3>, swatch: Swatch }
 
-fn Known.get(mut k: Known, s: Style, step: f32) -> u32 {
-    for i in 0..k.steps.len() { if k.steps[i] == step { return k.colors[i] } }
-    let c = s.ground_color(step, k.shaded)
-    k.steps.push(step)
-    k.colors.push(c)
-    c
+fn Style.grounds(s: Style, shaded: bool) -> Known { Known { shaded, steps: [], lit: [], swatch: s.swatch() } }
+
+fn Known.get(mut k: Known, s: Style, step: f32, x: i32, y: i32) -> u32 {
+    if s.finish != .Relight { return s.color(s.ground, if k.shaded { step - 1.0 } else { step }) }
+    let at: u64 = 0
+    while at < k.steps.len() && k.steps[at] != step { at += 1 }
+    if at == k.steps.len() {
+        let c = s.blend(s.ground, step)
+        let sun = if k.shaded { 0.0 } else { s.sun.unit().z * SUN_POWER }
+        k.steps.push(step)
+        k.lit.push(v3(
+            from_linear((c.x * 1.62 * sun + c.x * 0.56) * 0.8),
+            from_linear((c.y * 1.50 * sun + c.y * 0.66) * 0.8),
+            from_linear((c.z * 1.26 * sun + c.z * 0.82) * 0.8),
+        ))
+    }
+    let c = k.lit[at]
+    k.swatch.pick(c.x, c.y, c.z, x, y)
 }
 
 /// A piece of ground: quiet patches, and fine lines around every tile.
@@ -64,7 +70,7 @@ pub struct Land { board: Board, step: Vec<f32> }
 pub fn Style.land(s: Style, w: u32, h: u32, ax: i32, ay: i32, plain: bool) -> Land {
     let b = Board.new(w, h, 0)
     let steps: Vec<f32> = []
-    let known = Known { shaded: false, steps: [], colors: [] }
+    let known = s.grounds(false)
     for y in 0..h.to_i32() {
         for x in 0..w.to_i32() {
             let step = s.ground_step
@@ -82,14 +88,14 @@ pub fn Style.land(s: Style, w: u32, h: u32, ax: i32, ay: i32, plain: bool) -> La
                 }
             }
             steps.push(step)
-            b.rgb[(y * w.to_i32() + x).to_u64()] = known.get(s, step)
+            b.rgb[(y * w.to_i32() + x).to_u64()] = known.get(s, step, x, y)
         }
     }
     Land { board: move b, step: move steps }
 }
 
 fn Land.shade(mut l: Land, s: Style, shade: Shade, ax: i32, ay: i32) {
-    let known = Known { shaded: true, steps: [], colors: [] }
+    let known = s.grounds(true)
     for y in 0..shade.h.to_i32() {
         for x in 0..shade.w.to_i32() {
             if !shade.on[(y * shade.w.to_i32() + x).to_u64()] { continue }
@@ -97,7 +103,7 @@ fn Land.shade(mut l: Land, s: Style, shade: Shade, ax: i32, ay: i32) {
             let yy = ay - shade.ay + y
             if xx < 0 || yy < 0 || xx >= l.board.w.to_i32() || yy >= l.board.h.to_i32() { continue }
             let i = (yy * l.board.w.to_i32() + xx).to_u64()
-            l.board.rgb[i] = known.get(s, l.step[i])
+            l.board.rgb[i] = known.get(s, l.step[i], xx, yy)
         }
     }
 }
@@ -206,6 +212,11 @@ fn darken(all: [Done], pick: [u64], mut b: Board, spots: [i32], ay: i32) {
                 let glow = if s.frame.px[j].flags & GLOW != 0 { 1.0f32 } else { 0.0 }
                 b.dot(x, y, pack(from_linear(c.x * 0.09 + v * 1.1 + glow), from_linear(c.y * 0.13 + v * 0.58 + glow * 0.6), from_linear(c.z * 0.30 + v * 0.20 + glow * 0.2)))
             }
+        }
+        let swatch = all[pick[0]].scene.style.swatch()
+        for i in 0..b.rgb.len() {
+            let c = b.rgb[i]
+            b.rgb[i] = swatch.pick((c >> 16 & 255).to_f32(), (c >> 8 & 255).to_f32(), (c & 255).to_f32(), (i % b.w.to_u64()).to_i32(), (i / b.w.to_u64()).to_i32())
         }
         return
     }

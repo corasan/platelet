@@ -34,7 +34,8 @@ pub fn Done.check(d: Done, label: str) -> Vec<Note> {
         while k < group.len() {
             let j = group[k]
             k += 1
-            if f.px[j].flags & (SPARK | LEAF) != 0 { special = true }
+            // Leaves and the ends of twigs may hang alone.
+            if f.px[j].flags & (SPARK | LEAF) != 0 || s.part_name(f.px[j].part) == "wood" { special = true }
             let x = j.to_i32() % w
             let y = j.to_i32() / w
             for dy in [-1i32, 0, 1] {

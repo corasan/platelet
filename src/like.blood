@@ -17,11 +17,12 @@ fn picture_of(path: str, s: Style) -> Old needs { std.sys.Fs } fails { Oops } {
     if lit {
         let dome = image.decode(std.sys.Fs.read("$path/sky.png") catch { _ => fail wrong("I can't read $path/sky.png") }, image.Caps.default()) catch { _ => fail wrong("$path/sky.png is not a picture that I can read") }
         if dome.w != img.w || dome.h != img.h { fail wrong("sun.png and sky.png of $path have different sizes") }
+        let swatch = s.swatch()
         for i in 0..argb.len() {
             if argb[i] == 0 { continue }
             let k = dome.pixels[i * 4].to_u32() << 16 | dome.pixels[i * 4 + 1].to_u32() << 8 | dome.pixels[i * 4 + 2].to_u32()
             let lit = daylight(linear_of(argb[i] & 16777215), linear_of(k))
-            argb[i] = 4278190080 | s.nearest(pack(lit.x, lit.y, lit.z))
+            argb[i] = 4278190080 | swatch.pick(lit.x, lit.y, lit.z, i.to_i32() % img.w.to_i32(), i.to_i32() / img.w.to_i32())
         }
     }
     let out = Old { key: base_name(path), w: img.w, h: img.h, ax: 0, ay: 0, argb: move argb }

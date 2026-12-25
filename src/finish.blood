@@ -325,7 +325,7 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
     let w = shot.frame.w.to_i32()
     let relight = s.style.finish == .Relight
     let dither = if s.style.finish == .Soft { s.style.dither } else { 0.0 }
-    let known: Map<u32, u32> = Map.new()
+    let swatch = s.style.swatch()
     for i in 0..shot.frame.px.len() {
         let p = shot.frame.px[i]
         if !solid(p) { shot.argb.push(0); continue }
@@ -335,17 +335,8 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
         let rgb = if relight && p.flags & (SPARK | GLOW) == 0 {
             let c = shot.sun[i]
             let d = shot.sky[i]
-            let k: f32 = 1.0 + weave * 0.05
             let lit = daylight(c, d)
-            let hex = pack(lit.x * k, lit.y * k, lit.z * k)
-            match known.lookup(hex) {
-                .Some(c) => c,
-                .None => {
-                    let c = s.style.nearest(hex)
-                    known.insert(hex, c)
-                    c
-                }
-            }
+            swatch.pick(lit.x, lit.y, lit.z, x, y)
         } else {
             let step = if p.flags & HAND != 0 { p.tone } else { p.tone + weave * dither }
             s.style.color(p.ramp, step)
@@ -354,20 +345,46 @@ fn Scene.color_in(s: Scene, mut shot: Shot) {
     }
 }
 
-/// The closest color of a style that has a fixed palette.
-pub fn Style.nearest(s: Style, hex: u32) -> u32 {
-    if s.palette.len() == 0 { return hex }
-    let r = (hex >> 16 & 255).to_i32()
-    let g = (hex >> 8 & 255).to_i32()
-    let b = (hex & 255).to_i32()
+fn unbent(v: u32) -> f32 {
+    let x = (v & 255).to_f32() / 255.0
+    if x <= 0.04045 { x / 12.92 } else { std.f32.pow((x + 0.055) / 1.055, 2.4) }
+}
+
+/// Oklab: a space where equal steps look equal to the eye.
+fn lab_of(hex: u32) -> V3 {
+    let r = unbent(hex >> 16)
+    let g = unbent(hex >> 8)
+    let b = unbent(hex)
+    let l = std.f32.cbrt(r * 0.4122 + g * 0.5363 + b * 0.0514)
+    let m = std.f32.cbrt(r * 0.2119 + g * 0.6807 + b * 0.1074)
+    let s = std.f32.cbrt(r * 0.0883 + g * 0.2817 + b * 0.63)
+    v3(l * 0.2105 + m * 0.7936 - s * 0.0041, l * 1.978 - m * 2.4286 + s * 0.4506, l * 0.0259 + m * 0.7828 - s * 0.8087)
+}
+
+/// The colors of a palette the way the eye orders them, and the ones that were asked for before.
+pub struct Swatch { colors: Vec<u32>, labs: Vec<V3>, known: Map<u32, u32> }
+
+pub fn Style.swatch(s: Style) -> Swatch { Swatch { colors: s.palette.clone(), labs: [lab_of(c) for c in s.palette], known: Map.new() } }
+
+/// Colors are looked up in a table with 32 steps for each of red, green and blue.
+fn in_table(v: f32, push: f32) -> f32 { (clampf(v / 255.0 + push, 0.0, 1.0) * 31.0).round() * 255.0 / 31.0 }
+
+/// The nearest color of the palette. Between two of them both are mixed in a fixed pattern.
+pub fn Swatch.pick(mut w: Swatch, r: f32, g: f32, b: f32, x: i32, y: i32) -> u32 {
+    if w.colors.len() == 0 { return pack(r, g, b) }
+    let light = (r * 0.3 + g * 0.55 + b * 0.15) / 255.0
+    let k = clampf(light / 0.35, 0.0, 1.0)
+    let push = (BAYER[((y & 3) * 4 + (x & 3)).to_u64()] / 16.0 - 0.47) * 0.055 * (0.45 + 0.55 * k * k * (3.0 - 2.0 * k))
+    let hex = pack(in_table(r, push), in_table(g, push), in_table(b, push))
+    if w.known.lookup(hex) is .Some(c) { return c }
+    let at = lab_of(hex)
     let best = hex
-    let least: i32 = 100000000
-    for c in s.palette {
-        let dr = (c >> 16 & 255).to_i32() - r
-        let dg = (c >> 8 & 255).to_i32() - g
-        let db = (c & 255).to_i32() - b
-        let d = dr * dr * 3 + dg * dg * 5 + db * db * 2
-        if d < least { least = d; best = c }
+    let least: f32 = 1000.0
+    for i in 0..w.labs.len() {
+        let d = w.labs[i].sub(at)
+        let far = d.dot(d)
+        if far < least { least = far; best = w.colors[i] }
     }
+    w.known.insert(hex, best)
     best
 }

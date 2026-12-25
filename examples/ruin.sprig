@@ -1,0 +1,118 @@
+# What is left of a chapel: one arch still stands, a stone knight keeps watch, and an oak has moved in.
+style sunlit
+views 4
+use clutter
+use trees
+
+paint old = stone color=stone base=2.5 rough=1 size=(.46, .30, .46) also=moss moss=.22
+paint block = rock color=stone base=2.9 rough=.7 moss=.35
+paint statue_ = rock color=stone base=4 rough=.3 moss=.12
+paint flags = rock color=stone base=2.6 rough=.6 moss=.5
+paint rust = metal color=iron base=1.6 wear=.5
+
+# The floor: worn flagstones, some of them gone.
+part floor_ { for i in 0..9 { for j in 0..7 {
+  if rand(i, j) > .22 {
+    box at=((i - 4) * .74 + rand(i, j, 2) * .05, (j - 3) * .74 + rand(i, j, 3) * .05, .05 + rand(i, j, 4) * .035) size=(.70, .70, .13) round=.03 turn=(rand(i, j, 5) * 4 - 2, rand(i, j, 6) * 4 - 2, rand(i, j, 7) * 5 - 2) paint=flags
+  }
+} } }
+
+# A pointed arch out of single stones, on two pillars.
+def broken_arch(at, turn=0, keep_=1, high=2.4, r=1.15) {
+  place at=at turn=(0, 0, turn) {
+    part pillars { for e in [-1, 1] {
+      box on=(e * (r + .16), 0, 0) size=(.86, .80, .34) round=.04 paint=block
+      for i in 0..6 { box at=(e * (r + .16) + (rand(i, e + 2) - .5) * .04, 0, .34 + (i + .5) * (high - .34) / 6) size=(.60, .58, (high - .34) / 6 - .02) round=.035 turn=(0, 0, rand(i, e + 4) * 5 - 2) paint=block }
+      box at=(e * (r + .13), 0, high + .06) size=(.82, .76, .15) round=.03 paint=block
+    } }
+    part arch { for e in [-1, 1] { for i in 0..7 {
+      # Each side is a part of a circle around the foot of the other side.
+      if e < 0 || i < 7 * keep_ {
+        let big = r * 2 + .30
+        let a = 4 + i * 8.7
+        box at=(e * (cos(a) * big - r), 0, high + .14 + sin(a) * big) size=(.50, .54, big * .152 - .02) turn=(0, -e * a, 0) round=.03 paint=block
+      }
+    } }
+      if keep_ > .9 { box at=(0, 0, high + .14 + 2.30 * r) size=(.40, .60, .62) taper=1.25 round=.03 paint=block }
+    }
+  }
+}
+broken_arch at=(0, -2.75, .08)
+broken_arch at=(-3.45, .1, .08) turn=90 keep_=.45
+
+# Walls that crumble away from the corner.
+part wall {
+  for k in 0..3 { for h in 0..(10 - k * 3 - floor(rand(k) * 2)) {
+    box at=(-3.45 + k * .52 + (h % 2) * .2, -2.75, .22 + h * .29) size=(.50, .50, .275) round=.03 turn=(0, 0, rand(k, h) * 4 - 2) paint=block
+    if k > 0 { box at=(-3.45, -2.75 + k * .52 - ((h + 1) % 2) * .2, .22 + h * .29) size=(.50, .50, .275) round=.03 turn=(0, 0, rand(k, h, 1) * 4 - 2) paint=block }
+  } }
+}
+part fallen { for i in 0..15 {
+  let a = rand(i) * 360
+  let far = 2.3 + rand(i, 2) * 1.6
+  box at=(cos(a) * far * 1.05, sin(a) * far * .9, .15) size=(.46, .34, .27) round=.04 turn=(rand(i, 3) * 50 - 25, rand(i, 4) * 40 - 20, rand(i, 5) * 180) paint=block
+} }
+
+# The knight.
+place at=(.55, .35, .1) {
+  part plinth {
+    box on=(0, 0, 0) size=(1.5, 1.5, .24) round=.03 paint=block
+    box on=(0, 0, .24) size=(1.24, 1.24, .20) round=.03 paint=block
+    box on=(0, 0, .44) size=(.98, .98, .80) round=.02 paint=statue_
+    box on=(0, 0, 1.24) size=(1.16, 1.16, .14) round=.03 paint=block
+    cut box at=(.5, 0, .84) size=(.1, .66, .46)
+    cut box at=(0, .5, .84) size=(.66, .1, .46)
+  }
+  part words_ { for i in 0..3 { for s in [0, 90] { place turn=(0, 0, s) { box at=(.46, 0, .72 + i * .12) size=(.03, .46 - rand(i, s) * .14, .035) paint=darkbark } } } }
+  place at=(0, 0, 1.38) turn=(0, 0, 45) scale=1.18 {
+    part knight {
+      for e in [-1, 1] {
+        rod from=(.03, e * .14, .06) to=(.02, e * .13, .50) r=.075 r2=.085 paint=statue_
+        rod from=(.02, e * .13, .50) to=(0, e * .11, .92) r=.09 r2=.115 paint=statue_
+        ball at=(.05, e * .13, .50) r=(.09, .09, .10) paint=statue_
+        box at=(.09, e * .15, .05) size=(.32, .15, .10) round=.04 paint=statue_
+      }
+      cone on=(0, 0, .68) h=.36 r=.29 r2=.20 paint=statue_
+      box at=(0, 0, 1.22) size=(.34, .46, .48) round=.13 paint=statue_
+      for e in [-1, 1] {
+        ball at=(0, e * .30, 1.40) r=(.15, .13, .14) paint=statue_
+        rod from=(0, e * .33, 1.36) to=(.10, e * .33, 1.08) r=.075 paint=statue_
+        rod from=(.10, e * .33, 1.08) to=(.31, e * .07, 1.04) r=.062 paint=statue_
+      }
+      rod from=(0, 0, 1.42) to=(0, 0, 1.56) r=.09 paint=statue_
+      ball at=(.02, 0, 1.68) r=(.155, .145, .185) paint=statue_
+      box at=(.14, 0, 1.69) size=(.06, .20, .035) paint=darkbark
+      box at=(.165, 0, 1.63) size=(.04, .03, .2) paint=statue_
+      tube path=[(.05, 0, 1.86), (-.08, 0, 1.93), (-.22, 0, 1.84), (-.27, 0, 1.68)] r=[.05, .06, .05, .02] paint=statue_
+    }
+    part cloak {
+      for i in 0..7 { let q = (i - 3) / 3
+        rod from=(-.14, q * .22, 1.44) to=(-.30 + abs(q) * .08, q * .42, .08) r=.06 r2=.085 paint=statue_ }
+    }
+    part sword {
+      box at=(.33, 0, .56) size=(.035, .10, .96) paint=statue_
+      box at=(.33, 0, 1.06) size=(.06, .42, .06) paint=statue_
+      rod from=(.33, 0, 1.06) to=(.33, 0, 1.28) r=.035 paint=statue_
+      ball at=(.33, 0, 1.32) r=.055 paint=statue_
+    }
+  }
+}
+part ivy_statue { 
+  for i in 0..5 { leaves at=(.55 + .52 - i * .05, .35 - .2 + i * .1, .35 + i * .22) size=(.30, .42, .32) count=46 leaf=1.3 fill=.9 seed=i paint=hedge }
+}
+part candles { for i in 0..5 {
+  let x = 1.22 + rand(i) * .03
+  let y = -.12 + i * .22
+  can on=(x, y, .33) h=(.14 + rand(i, 2) * .14) r=.038 paint=cream
+  ball at=(x, y, .53 + rand(i, 2) * .14) r=(.022, .022, .05) paint=fire
+} }
+lamp at=(1.5, .4, .7) power=4
+part petals { for i in 0..12 { ball at=(1.25 + rand(i) * .6, .9 + rand(i, 2) * .5, .14) r=(.05, .05, .035) paint=(rand(i, 3) < .6 ? red : cream) } }
+
+ivy at=(-3.1, -2.45, .1) turn=45 wide=1.1 high=2.8
+old_oak at=(-4.9, -4.3, 0) tall=8 seed=5
+part tufts { for i in 0..30 {
+  let a = rand(i, 8) * 360
+  let far = 1.2 + rand(i, 9) * 2.9
+  leaves on=(cos(a) * far, sin(a) * far * .85, .04) size=(.30, .30, .2 + .2 * rand(i, 6)) count=14 leaf=1.4 fill=.9 seed=i paint=grass
+} }

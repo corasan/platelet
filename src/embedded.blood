@@ -441,6 +441,127 @@ def ivy(at, turn=0, wide=1.4, high=3, bloom=none, seed=1) {
     }
   } }
 }
+
+# --- Market, farm and road ---
+
+paint wicker = thatch color=thatch base=2.2
+paint hemp = plain color=sack base=1.9 rough=.6
+paint redfruit = plain color=red base=3 span=2.6
+paint greenfruit = plain color=birchleaf base=2.4 span=2.6
+paint goldfruit = plain color=gold base=3 span=2.6
+paint gourd = plain color=autumn base=2.6 span=2.6
+paint awning = cloth color=cream also=red base=3 rough=.3 stripe=.28
+paint worn = wood color=wood base=2.1 rough=.8
+paint spoke = wood color=oak base=2.1 rough=.7
+
+def basket(at, size=.5, fruit=redfruit, seed=1) {
+  part basket {
+    lathe on=at path=[(size * .32, 0), (size * .46, size * .34), (size * .50, size * .46), (size * .43, size * .46), (size * .40, size * .38)] paint=wicker
+    for h in [.12, .27, .44] { ring at=(at + (0, 0, size * h)) r=(size * (.37 + h * .27)) thick=(size * .035) paint=hemp }
+  }
+  if fruit != none { part fruit { for i in 0..15 {
+    let a = i * 137.5
+    let far = size * .36 * sqrt((i + .3) / 15)
+    ball at=(at + (cos(a) * far, sin(a) * far, size * (.47 + .12 * (1 - i / 15) + .05 * rand(seed, i)))) r=(size * (.095 + .03 * rand(seed, i, 2))) paint=fruit
+  } } }
+}
+def pumpkin(at, size=.4, seed=1) {
+  part pumpkin {
+    for i in 0..8 { let a = i * 45 + seed * 17
+      ball at=(at + (cos(a) * size * .24, sin(a) * size * .24, size * .36)) r=(size * .27, size * .27, size * .36) paint=gourd }
+    rod from=(at + (0, 0, size * .62)) to=(at + (size * .07, size * .05, size * .86)) r=(size * .06) r2=(size * .04) paint=barkgray
+  }
+}
+# A wheel that stands across y, like on a cart. `turn` rolls it.
+def wheel(at, r=.55, spokes=10, turn=0, thick=.07) {
+  place at=at turn=(90, 0, 0) { place turn=(0, 0, turn) {
+    part wheel {
+      ring at=(0, 0, 0) r=(r - thick * .6) thick=(thick * .62) paint=spoke
+      ring at=(0, 0, 0) r=(r - thick * .1) thick=(thick * .30) paint=iron
+      for i in 0..spokes { let a = i * 360 / spokes
+        beam from=(cos(a) * r * .15, sin(a) * r * .15, 0) to=(cos(a) * (r - thick), sin(a) * (r - thick), 0) size=(thick * .6, thick * .6) paint=spoke }
+      can from=(0, 0, -thick * 1.3) to=(0, 0, thick * 1.3) r=(r * .19) paint=timber
+      can from=(0, 0, -thick * 1.6) to=(0, 0, thick * 1.6) r=(r * .08) paint=iron
+    }
+  } }
+}
+# Striped cloth on two rows of poles. x is the long side, and the low edge looks to +y.
+def awning_on(at, long=2.6, deep=1.6, high=2.5, low=1.95, cloth_=awning, turn=0, front=yes, back=yes) {
+  place at=at turn=(0, 0, turn) {
+    part poles { for e in [-1, 1] {
+      if back { rod from=(e * (long / 2 - .08), -deep / 2 + .06, 0) to=(e * (long / 2 - .08), -deep / 2 + .06, high) r=.04 paint=timber }
+      if front { rod from=(e * (long / 2 - .08), deep / 2 - .06, 0) to=(e * (long / 2 - .08), deep / 2 - .06, low) r=.035 paint=timber }
+    } }
+    part awning {
+      let slope = sqrt((high - low) * (high - low) + deep * deep)
+      place at=(0, 0, (high + low) / 2 + .03) turn=(-atan2(high - low, deep), 0, 0) {
+        sheet at=(0, 0, 0) size=(long, slope + .1) sag=.10 wave=.025 folds=(long * 1.6) paint=cloth_
+      }
+      for i in 0..(long / .28) { box at=(-long / 2 + .14 + i * .28, deep / 2 + .05, low - .10 - .02 * rand(i)) size=(.265, .025, .26) round=.01 turn=((rand(i, 2) - .5) * 14 + 4, 0, 0) paint=cloth_ }
+    }
+  }
+}
+# A market stall. goods are paints of fruit, from left to right.
+def stall(at, turn=0, long=2.6, cloth_=awning, goods=[redfruit, greenfruit, goldfruit, gourd]) {
+  place at=at turn=(0, 0, turn) {
+    awning_on at=(0, 0, 0) long=long cloth_=cloth_
+    part counter {
+      for i in 0..5 { box at=(rand(i) * .04, -.18 + i * .2, .86) size=(long - .3, .185, .05) paint=worn }
+      for e in [-1, 1] { for s in [-1, 1] { beam from=(e * (long / 2 - .3), .22 + s * .34, 0) to=(e * (long / 2 - .36), .22 + s * .26, .84) size=(.07, .07) paint=timber } }
+      for e in [-1, 1] { beam from=(e * (long / 2 - .32), -.10, .3) to=(e * (long / 2 - .32), .54, .3) size=(.06, .06) paint=timber }
+      beam from=(-long / 2 + .32, .22, .3) to=(long / 2 - .32, .22, .3) size=(.06, .09) paint=timber
+      box at=(0, .66, .80) size=(long - .3, .04, .16) paint=worn
+    }
+    let n = len(goods)
+    for i in 0..n {
+      let x = (i + .5 - n / 2) * (long - .4) / n
+      basket at=(x, .40, .88) size=.42 fruit=goods[i] seed=i
+      crate at=(x + .04, -.08, .88) size=.3 turn=(rand(i, 4) * 20 - 10)
+    }
+  }
+}
+# Two wheels, a bed of boards and two shafts that rest on the ground.
+def cart(at, turn=0, load=hay) {
+  place at=at turn=(0, 0, turn) {
+    for e in [-1, 1] { wheel at=(0, e * .66, .55) r=.55 turn=(e * 9) }
+    part cart {
+      rod from=(0, -.72, .55) to=(0, .72, .55) r=.04 paint=iron
+      place at=(0, 0, .66) turn=(0, 7, 0) {
+        for i in 0..5 { box at=(0, (i - 2) * .21, 0) size=(1.9, .195, .05) paint=worn }
+        for e in [-1, 1] {
+          for h in [.16, .36] { box at=(0, e * .54, h) size=(1.9, .04, .15) paint=worn }
+          for x in [-.85, 0, .85] { box at=(x, e * .575, .2) size=(.07, .05, .6) paint=timber }
+          beam from=(-.9, e * .42, -.07) to=(2.2, e * .34, -.05) size=(.08, .08) paint=timber
+        }
+        for h in [.16, .36] { box at=(-.93, 0, h) size=(.04, 1.06, .15) paint=worn }
+      }
+    }
+    if load == hay { part hay {
+      leaves at=(-.05, 0, 1.12) size=(1.75, .98, .72) count=900 leaf=2.2 fill=.8 paint=straw
+      ball at=(-.05, 0, .95) r=(.8, .46, .34) paint=straw
+    } }
+  }
+}
+# A fence of rough stakes along x.
+def paling(at, long=3, high=1, turn=0, seed=1) {
+  place at=at turn=(0, 0, turn) { part paling {
+    for x in [-long / 2, long / 2] { can from=(x, 0, 0) to=(x, 0, high * 1.18) r=.075 r2=.065 paint=barkgray }
+    for h in [.3, .75] { beam from=(-long / 2, .04, high * h) to=(long / 2, .04, high * h + (rand(seed, h * 10) - .5) * .08) size=(.05, .08) paint=worn }
+    for i in 0..(long / .19 - 1) { let x = -long / 2 + .19 * (i + 1)
+      box on=(x, .085, .04) size=(.125, .035, high * (.9 + .16 * rand(seed, i))) turn=(0, (rand(seed, i, 2) - .5) * 5, 0) paint=worn }
+  } }
+}
+# Bunches that hang from a line, to dry.
+def herbs(from, to, count=5, seed=1) {
+  part herbs {
+    rod from=from to=to r=.012 paint=hemp
+    for i in 0..count {
+    let p = mix(from, to, (i + .5) / count)
+    let s = .8 + .4 * rand(seed, i)
+    rod from=p to=(p + (0, 0, -.10)) r=.03 paint=hemp
+    leaves at=(p + (0, 0, -.10 - .15 * s)) size=(.17, .17, .32 * s) count=60 leaf=1.3 fill=.8 seed=(seed + i) paint=(rand(seed, i, 3) < .35 ? birchleaves : rand(seed, i, 3) < .7 ? foliage : gourd)
+  } }
+}
 "##
 const BUILT_5: str = r##"# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
 # One call draws somebody in every pose, from all eight sides:
