@@ -92,7 +92,7 @@ fn Make.shape(mut m: Make, c: Code, at: u32, name: str, mut a: Args, join: Join)
                 if way == "x" {
                     spot = spot.after(Spot.turned(0.0, 0.0, 90.0, v3(0.0, 0.0, 0.0)))
                     half = v3(half.y, half.x, half.z)
-                } else if way != "y" { fail oops(c, at, "ridge can be x or y. If something here is already called x or y, give that another name") }
+                } else if way != "y" { fail oops(c, at, "ridge can be x or y") }
             }
             known = "at on size ridge turn round paint blend"
         }

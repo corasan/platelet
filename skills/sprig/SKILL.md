@@ -10,7 +10,9 @@ description: Draw or change pixel art for a game (props, people, buildings, tree
 2. Begin with `sprig new NAME --style forest --kind person`, or copy the closest file in `examples/`.
 3. Change one thing, run `sprig look NAME.sprig`, and open the picture that it names. It shows the asset
    enlarged, in the game at its real size, at night, as a shape, from all sides, in motion, and what changed.
-   This takes less than a second, so look after every change.
+   This takes less than a second, so look after every change. A large building
+   in the style sunlit takes about 10 seconds, but `--near PART` shows one part up close, day and night, in 2.
+   For a building, follow "Detail" in `sprig guide`, and don't stop while a wall or a roof is still bare.
 4. Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
 5. Show the user the sheet early, before the details. For motion send `sprig gif NAME.sprig --pose walk`.
    When it is a matter of taste, let them choose: `sprig look NAME.sprig --vary roof=red,blue,thatch`.

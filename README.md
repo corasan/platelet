@@ -49,14 +49,21 @@ A house takes as long with one core, because it is a single picture and one core
 how far away the surface is, with a minus sign inside. That makes modelling cheap. Joining two shapes is the smaller
 of two distances, cutting is the larger one with a flipped sign, and a round edge is a subtraction.
 
-**One ray for each pixel.** To find what a pixel shows, sprig walks along the view direction. The distance says how far
+**One ray for each pixel.** (The style sunlit takes more, see below.) To find what a pixel shows, sprig walks along the view direction. The distance says how far
 it can jump without missing anything, so a few jumps are enough. This is called sphere tracing. A sprite of 35 by 65
 pixels needs only a few thousand rays, which is why a processor is fast enough and a renderer like Blender is not
-needed. Most of Blender's time goes into detail that a sprite throws away.
+needed.
 
 **Colors are steps, not mixtures.** The light on a pixel becomes a number from 0 to 5, and the number picks a color
 from a ramp. So a shadow of red is the dark red that you chose, never a grey mixture. This is the main reason why the
 result looks like pixel art and not like a small photo.
+
+**The style sunlit gets a photo first** (`src/photo.blood`). Its look comes from shrinking a soft photo, so sprig makes one too.
+Every pixel has 16 samples. 64 lights stand around the sky, and each one has a depth map: a picture from the light that
+says how far it sees. A sample that lies behind that distance is in its shadow, so hollows and deep windows get dark by
+themselves. Sunlight that the ground throws back and the color of nearby walls are added. The 16 samples then become one
+crisp pixel. This costs 1 to 3 seconds for each side of a large
+house, and the other styles don't use it.
 
 **Then come the rules of a pixel artist** (`src/finish.blood`): one dark line around things, softer lines inside,
 no single stray pixels, faces placed by hand. A style picks one of these sets:
@@ -79,7 +86,7 @@ the names and places of things. So a picture can be compared with the last one, 
 |---|---|
 | `src` | `parse` and `make` read the language, `render` finds the pixels, `finish` applies the rules, `sheet` and `check` make the picture and the notes, `export` writes the files for a game |
 | `styles` | `forest`, `sunlit` and `plain`. Colors, camera, sun, outline and materials of a game |
-| `kits` | `folk`, `building` and `nature`, written in the language itself |
+| `kits` | `folk`, `building`, `nature`, `gothic` and `clutter`, written in the language itself |
 | `examples` | buildings, props and trees |
 | `docs/guide.md` | the language. The tests draw every example in it |
 

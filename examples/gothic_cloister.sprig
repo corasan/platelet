@@ -3,14 +3,16 @@
 # The family gave a bishop to the church and has not stopped mentioning it. Plot 10 by 8 m, front to the left.
 style sunlit
 use gothic
+use clutter
 param great = 0
 views 4
 
 ramp bottle #0b1411 #14231d #20362d #304c40 #476659 #6d897d
 ramp bone #4d463b #746b5c #99907f #b8af9d #d1c9b8 #e6e0d2
-paint bottleslate = shingles color=bottle base=1.7 rough=.65 size=(.22, .28, .22)
-paint bonewall = stone color=bone base=1.5 rough=.4 size=(.60, .32, .60)
-paint bonetrim = plain color=bone base=1.9 rough=.3
+paint bottleslate = shingles color=bottle base=1.7 rough=.45 size=(.29, .24, .29)
+paint bonewall = stone color=bone base=1.4 rough=.5 size=(.66, .36, .66)
+paint bonetrim = plain color=bone base=1.8 rough=.35
+paint bonefoot = stone color=bone base=1.1 rough=.5 size=(.8, .4, .8)
 paint shadewall = stone color=bone base=.9 rough=.4 size=(.60, .32, .60)
 paint flag_ = stone color=stone base=2 rough=.4 size=(.55, .55, .55)
 
@@ -24,11 +26,24 @@ let n = 5
 let s = long / n
 let walk = 1.35
 
-part foot { box on=(0, y0 + walk / 2, 0) size=(long + .4, deep + walk + .4, .22) paint=flag_ }
+# Every window: how far along the wall, how high, how wide, how tall
+let hall = great ? [(-3.28, .95, .7, 1.6), (-1.64, .95, .7, 1.6), (1.64, .95, .7, 1.6), (3.28, .95, .7, 1.6), (-1.58, 3.5, .42, 1.9), (-1.06, 3.5, .42, 1.9), (1.06, 3.5, .42, 1.9), (1.58, 3.5, .42, 1.9)] : [(-3.28, .95, .7, 1.6), (-1.64, .95, .7, 1.6), (1.64, .95, .7, 1.6), (3.28, .95, .7, 1.6)]
+let ends_ = great ? [(-.72, 3.5, .54, 2.3), (0, 3.5, .54, 2.6), (.72, 3.5, .54, 2.3), (-.36, 1.0, .5, 1.6), (.36, 1.0, .5, 1.6)] : [(-.72, 1.1, .54, 1.9), (0, 1.1, .54, 2.2), (.72, 1.1, .54, 1.9)]
+let round_ = top_ + rise * .32
+
+part foot {
+  box on=(0, y0 + walk / 2, 0) size=(long + .5, deep + walk + .5, .22) paint=flag_
+  box on=(0, y0, .22) size=(long + .22, deep + .22, .42) paint=bonefoot
+  box on=(0, y0, .64) size=(long + .12, deep + .12, .09) paint=bonetrim
+}
 part walls {
   box on=(0, y0, 0) size=(long, deep, top_) paint=bonewall
   prism on=(0, y0, top_) size=(long - .1, deep, rise) ridge=x paint=bonewall
+  place at=(0, y0 + deep / 2, 0) turn=90 { holes hall }
+  for side in [0, 180] { place at=((side == 0 ? 1 : -1) * long / 2, y0, 0) turn=side { holes ends_
+  wheel_hole y=0 z=round_ r=.55 } }
 }
+if great { part band_ { box on=(0, y0, 3.12) size=(long + .2, deep + .2, .14) paint=bonetrim } }
 steep_roof at=(0, y0, top_) long=long wide=deep tall=rise over=.02 ends=.05 roof=bottleslate edge=bonetrim
 for x in [-1, 1] { finial at=(x * (long / 2 + .05), y0, top_ + rise + .1) size=.5 }
 
@@ -39,11 +54,7 @@ part arcade {
   box on=(0, yf, .2) size=(long, .34, low - .2) paint=bonewall
   for i in 0..n {
     let x = -long / 2 + (i + .5) * s
-    cut box on=(x, yf, 0) size=(w, 1, 1.45) paint=bonewall
-    for k in 0..7 {
-      let h = k * w * .866 / 7
-      cut box on=(x, yf, 1.4 + h) size=(2 * sqrt(w * w - h * h) - w, 1, w * .125) paint=bonewall
-    }
+    cut plate at=(x, yf, 0) turn=90 path=arch_(w, 1.4 + w * .9) thick=1
   }
 }
 for e in [-1, 1] { part side { box on=(e * (long / 2 - .17), yf - walk / 2, low - .9) size=(.34, walk, .9) paint=bonewall } }
@@ -80,24 +91,26 @@ if great {
 
 # The front of the house: windows, and three gables that climb out of the roof.
 place at=(0, y0 + deep / 2, 0) turn=90 {
-  part shade { box on=(.02, 0, .2) size=(.05, long - .3, low - .2) paint=shadewall }
-  for y in [-3.28, -1.64, 1.64, 3.28] { lancet y=y z=.95 wide=.7 high=1.5 frame=bonetrim }
-  if great { for y in [-1.32, 1.32] { lights count=2 y=y z=3.6 wide=.42 high=1.9 frame=bonetrim } }
+  glazed hall frame=bonetrim hood=no
 }
 for i in 0..3 {
   let mid = (i - 1) * 2.65
   let half = i == 1 ? 1.0 : .82
   let z = top_ + (great ? .75 : .95)
   let tip = i == 1 ? 2.6 : 2.1
+  let foot_ = z - (great ? 1.7 : 1.05)
+  let tops = [(-half * .34, foot_, half * .5, great ? 2.2 : 1.7), (half * .34, foot_, half * .5, great ? 2.2 : 1.7)]
   place at=(mid, y0 + deep / 2 + .16, 0) turn=90 {
     part dormer {
       box on=(-1.1, 0, top_ - 1.0) size=(2.3, half * 2, z - top_ + 1.0) paint=bonewall
       prism on=(-1.1, 0, z) size=(2.28, half * 2, tip) ridge=x paint=bonewall
+      holes tops
+      wheel_hole y=0 z=(z + tip * .45) r=(half * .25)
     }
     place at=(-1.15, 0, z) { steep_roof at=(0, 0, 0) long=2.1 wide=(half * 2) tall=tip over=.06 roof=bottleslate edge=bonetrim crest=no }
     place at=(.05, 0, 0) {
-      lights count=2 y=0 z=(z - (great ? 1.7 : 1.05)) wide=(half * .55) high=(great ? 2.2 : 1.75) gap=.08 frame=bonetrim
-      rose y=0 z=(z + tip * .42) r=(half * .27) frame=bonetrim
+      glazed tops frame=bonetrim hood=no
+      wheel y=0 z=(z + tip * .45) r=(half * .25) frame=bonetrim
       gablet y=0 z=z half=(half + .02) tall=tip out_=.02 frame=bonetrim size=.13
     }
     for e in [-1, 1] { pinnacle at=(.05, e * (half + .10)) low=(top_ - .7) high=(z + .1) half=.12 tall=.85 shaft=bonetrim frame=bonetrim spike=bonetrim }
@@ -106,9 +119,8 @@ for i in 0..3 {
 
 # The gables, each with one large window
 for side in [0, 180] { place at=((side == 0 ? 1 : -1) * long / 2, y0, 0) turn=side {
-  lights count=3 y=0 z=(great ? 3.6 : 1.1) wide=.52 high=(great ? 2.5 : 2.2) frame=bonetrim
-  if great { lights count=2 y=0 z=1.0 wide=.52 high=1.6 frame=bonetrim }
-  rose y=0 z=(top_ + rise * .32) r=.55 frame=bonetrim
+  glazed ends_ frame=bonetrim
+  wheel y=0 z=round_ r=.55 frame=bonetrim
   for e in [-1, 1] { buttress y=(e * (deep / 2 - .22)) high=(top_ - .3) wide=.44 deep=.55 wall=bonewall frame=bonetrim }
 } }
 
@@ -119,11 +131,28 @@ collar at=(-1.9, y0, top_ + rise + .78) r=.46 high=.12 paint_=bonetrim
 needle at=(-1.9, y0, top_ + rise + .88) r=.42 tall=(great ? 3.0 : 2.5) roof=bottleslate frame=bonetrim rings=1 size=.08
 stack at=(2.7, y0 - .95, top_) high=(top_ + rise + .5) wall=bonewall frame=bonetrim
 
-# Roses in the yard
-for x in [-2.5, .85, 2.5] {
-  part bed { box on=(x, 3.05, 0) size=(1.25, .6, .26) paint=bonetrim }
-  part roses {
-    leaves on=(x, 3.05, .2) size=(1.2, .55, .55) count=150 leaf=2 paint=needles
-    for i in 0..12 { ball at=(x - .5 + rand(i, x + 3) * 1.0, 3.12 + rand(i, 2) * .2, .5 + rand(i, 3) * .22) r=.05 paint=banner }
-  }
+# Lanterns in the walk, a bench, and roses along the arches
+place at=(0, yf + .17, 0) turn=90 { for y in [-s / 2, s / 2] { wall_lamp y=y z=2.35 power=8 } }
+bench at=(-long / 2 + s * .5, yf - .75, .2) turn=90
+if great { place at=(0, yf + .17, 0) turn=90 { for y in [-1.5 * s, 1.5 * s] { flag y=y z=(low + .1) wide=.4 long=1.5 } } }
+for x in [-2.5, 2.5] {
+  part bed { box on=(x, 3.05, 0) size=(1.35, .7, .26) paint=bonefoot }
+  bush at=(x - .33, 3.05, .16) size=.62 bloom=red
+  bush at=(x + .30, 3.05, .16) size=.58 bloom=cream
 }
+for x in [-1.15, 1.15] { pot at=(x, 2.95, 0) size=.5 }
+# The well of the monks, and what grows on the wall
+place at=(3.95, 2.75, 0) {
+  part well { lathe on=(0, 0, 0) path=[(.50, 0), (.50, .10), (.42, .12), (.42, .58), (.48, .60), (.48, .70), (.30, .70), (.30, .3)] sides=8 paint=bonefoot }
+  part well_water { can on=(0, 0, .3) r=.32 h=.04 paint=night }
+  part well_frame {
+    for e in [-1, 1] { box on=(0, e * .42, .68) size=(.09, .09, .85) paint=blackwood }
+    rod from=(0, -.46, 1.45) to=(0, .46, 1.45) r=.05 paint=blackwood
+    rod from=(0, .05, 1.42) to=(0, .05, 1.02) r=.02 paint=iron
+  }
+  part bucket { lathe on=(0, .05, .84) path=[(.08, 0), (.12, .2)] paint=staves }
+}
+ivy at=(long / 2, y0 + 1.15, 0) wide=1.0 high=(great ? 4.2 : 2.9) seed=3
+ivy at=(-long / 2, y0 + .9, 0) turn=180 wide=1.2 high=(great ? 4.4 : 3) seed=5
+barrel at=(4.75, -.2, 0) size=.85
+crate at=(4.8, -.95, 0) size=.5 turn=10

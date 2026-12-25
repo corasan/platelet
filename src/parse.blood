@@ -215,7 +215,12 @@ fn Reader.statement(mut r: Reader) -> u32 fails { Oops } {
             let key = r.name("a name")?
             r.at += 1
             let l = r.words[r.at].line
+            let start = r.at
             let value = r.value()?
+            // `ridge=x` means the axis, also where the file has a number called x.
+            if key == "ridge" && r.at == start + 1 && (r.words[start].text == "x" || r.words[start].text == "y") {
+                value = r.put(Node { is: .Text, line: l, text: r.words[start].text.clone(), kids: [] })
+            }
             kids.push(r.put(Node { is: .Arg, line: l, text: move key, kids: [value] }))
         } else {
             kids.push(r.value()?)

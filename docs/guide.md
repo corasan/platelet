@@ -6,7 +6,7 @@ the style of a game, from every side and in every pose. You never count pixels, 
     sprig new lantern --style forest      writes lantern.sprig to start from
     sprig look lantern.sprig                   ONE picture with everything, in milliseconds
     sprig guide forest                    the colors and paints of a style (also: sunlit, plain)
-    sprig guide folk                           what a kit can do (also: building, nature, gothic)
+    sprig guide folk                           what a kit can do (also: building, nature, gothic, clutter)
 
 Work like this: change one thing, look, read the notes, repeat. Show the user the sheet or
 `sprig gif` early, and `--vary roof=red,blue` when it is a matter of taste.
@@ -36,6 +36,8 @@ part hook { tube path=[(.25, 0, .86), (.27, 0, .83), (.25, 0, .80)] r=.012 paint
 | `ring` | `r= thick=` |
 | `prism` (a gable), `beam` | `size= ridge=x|y`, and for a beam `from= to= size=wide,thick` |
 | `tube` | `path=[points] r=.02` or `r=[.02, .01]` `bends=4` |
+| `lathe` | `path=[(radius, height), ...]` turned around the middle, `sides=8` for corners: barrels, pots, wells |
+| `plate` | `path=[(along, height), ...]` an outline cut from a board, `thick=`: flags, arches, stars. `cut plate` makes a window |
 | `leaves` | `size= count=200 leaf=2 fill=.35 shape=ball|cone`: a crown out of single leaves |
 
 Everywhere: `on=` puts the foot there, `at=` the middle. `turn=30` or `turn=x,y,z` in degrees,
@@ -56,10 +58,23 @@ box on=0,0,0 size=(2, 2, 1.2) paint=oakwood
 prism on=(0, 0, 1.2) size=(2.4, 2.4, 1) paint=roofing
 ```
 Materials: plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail
-dirt, and with their own light: glow crystal burning.
+dirt, and with their own light: glow crystal burning. `stained` is glass in lead: its six steps are six colors.
 `base` is the step in half light, `span` the contrast, `rough` the grain, `low`/`high` the limits,
 `also` a second ramp (moss, joints, or without `moss=` one stone or shingle in six), `wear` and `moss` from 0 to 1, `size` one plank or stone.
 A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
+
+## Detail
+A building with bare walls and roofs looks cheap, however good the light is. Work from large to small, and
+look after each step. `sprig look house.sprig --near portal` shows one part up close by day and night
+(also `--near 40,-30`, a place in the picture), and is much quicker than the whole sheet.
+1. The outline: one idea that is seen from far away, such as a tall bay, a row of arches, corner towers.
+2. Depth: `cut` real holes and set the glass, the door and the walk back into the wall. Let floors, sills,
+   bands and beams stick out. Shadows then draw the lines for you.
+3. Edges: a foot, corner stones, a board along the gable, something on the ridge and on every tip.
+4. Every large face gets something of its own: a window, a dormer, a band, a flag, ivy. The note "is bare" says where.
+5. Life: three or four things from `use clutter` in one or two groups, and one `lamp at= power=9` at the door.
+Set `size=` of stones and shingles so that one piece is 6 to 12 pixels wide. `kits/gothic.sprig` and
+`examples/gothic_*.sprig` show all of it.
 
 ## Motion
 A `pose` gives `t`, which runs from 0 to 1 and starts again. Write motion with `t`, and the loop closes.
