@@ -341,7 +341,91 @@ paint iron_of = metal color=steel base=1.6
 paint lamp_of = glow color=fire base=3.6
 paint pane_of = glass color=coal base=2 size=(.16, .16, .16)
 "##
-const BUILT_4: str = r##"# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
+const BUILT_4: str = r##"# Small things that stand around a house and tell who lives there. Everything is in metres and stands on `at`.
+#
+#   use clutter
+#   barrel at=(3, 2, 0)   crate at=(3.6, 2.2, 0) turn=20   sacks at=(2, 2.4, 0)   bench at=(0, 3, 0) turn=90
+#   bush at=(1, 3, 0) size=.8 bloom=red   pot at=(1, 2, 0)   logs at=(4, 0, 0)   ivy at=(0, 2.05, 0) turn=90 wide=1.4 high=3
+#
+# Put three or four in one group and leave the rest of the ground empty. A group at a corner looks best.
+
+paint staves = wood color=oak base=1.7 rough=.7
+paint board_ = planks color=wood base=1.8 size=(.16, 2, .16)
+paint sackcloth = cloth color=sack base=2.2 rough=.6
+paint clay = plain color=tile base=2 rough=.5
+paint soil_ = dirt color=dirt base=1
+paint hedge = plain color=leaf base=1.8 span=2.4
+paint logwood = wood color=wood base=1.6 rough=.8
+
+def barrel(at, size=1, lying=no) {
+  place at=at scale=size turn=(lying ? 90 : 0, 0, 0) {
+    part barrel { lathe on=(0, 0, 0) path=[(.25, 0), (.31, .18), (.335, .38), (.31, .60), (.25, .78), (.215, .78), (.215, .72)] paint=staves }
+    part hoops { for h in [(.285, .10), (.332, .28), (.332, .50), (.285, .69)] { ring at=(0, 0, h.y) r=h.x thick=.02 paint=iron } }
+  }
+}
+def crate(at, size=.6, turn=0) {
+  place at=at turn=(0, 0, turn) {
+    part crate { box on=(0, 0, 0) size=(size * .94, size * .94, size * .9) paint=board_ }
+    part crate_edge {
+      for a in [-1, 1] { for b in [-1, 1] { box on=(a * size * .46, b * size * .46, 0) size=(.09, .09, size * .94) paint=timber } }
+      for z in [.045, size * .9] { for a in [-1, 1] {
+        box at=(a * size * .46, 0, z) size=(.09, size, .08) paint=timber
+        box at=(0, a * size * .46, z) size=(size, .09, .08) paint=timber
+      } }
+    }
+  }
+}
+def sack(at, size=.5, turn=0) {
+  place at=at turn=(0, 0, turn) scale=size {
+    part sack {
+      lathe on=(0, 0, 0) path=[(.42, 0), (.56, .15), (.55, .5), (.38, .85), (.13, 1.0), (.12, 1.06), (.22, 1.22)] paint=sackcloth
+      ring at=(0, 0, 1.03) r=.13 thick=.035 paint=leather
+    }
+  }
+}
+def sacks(at) {
+  sack at=at size=.52
+  sack at=(at + (.45, .22, 0)) size=.46 turn=40
+  sack at=(at + (.2, -.3, 0)) size=.58 turn=80
+}
+def bench(at, turn=0, long=1.5) {
+  place at=at turn=(0, 0, turn) { part bench {
+    box at=(0, 0, .46) size=(.36, long, .07) paint=timber
+    for e in [-1, 1] { box on=(0, e * long * .38, 0) size=(.28, .09, .44) paint=timber }
+    beam from=(0, -long * .38, .22) to=(0, long * .38, .22) size=(.06, .08) paint=timber
+  } }
+}
+def bush(at, size=.8, bloom=none, dense=1) {
+  part bush {
+    leaves on=at size=(size, size, size * .85) count=(260 * dense * size) leaf=2 paint=hedge
+    if bloom != none { leaves on=(at + (0, 0, size * .1)) size=(size * 1.04, size * 1.04, size * .82) count=(34 * size) leaf=1 fill=.05 paint=bloom }
+  }
+}
+def pot(at, size=.5, bloom=none) {
+  part pot { lathe on=at path=[(size * .28, 0), (size * .42, size * .62), (size * .50, size * .64), (size * .50, size * .78), (size * .40, size * .78), (size * .38, size * .7)] paint=clay }
+  bush at=(at + (0, 0, size * .6)) size=(size * 1.25) bloom=bloom
+}
+def logs(at, turn=0, long=1.0, rows=3) {
+  place at=at turn=(0, 0, turn) { part logs {
+    for r in 0..rows { for i in 0..(rows + 1 - r) {
+      let q = (i - (rows - r) / 2) * .23
+      can from=(-long / 2 + rand(r, i) * .08, q, .115 + r * .195) to=(long / 2 + rand(i, r) * .08, q, .115 + r * .195) r=(.10 + rand(i, r, 3) * .018) paint=logwood
+    } }
+  } }
+}
+# Climbing leaves on a wall. `at` is the foot of the wall, and x points away from it after `turn`.
+def ivy(at, turn=0, wide=1.4, high=3, bloom=none, seed=1) {
+  place at=at turn=(0, 0, turn) { part ivy {
+    for i in 0..7 {
+      let t = i / 6
+      let half = wide * (.52 - .32 * t) * (.8 + .4 * rand(seed, i))
+      leaves at=(.06, (rand(seed, i, 2) - .5) * wide * .5 * (1 - t * .3), high * (t * .86 + .07)) size=(.26, half * 2, high * .30) count=(150 * wide) leaf=1.6 fill=.9 seed=(seed + i) paint=hedge
+      if bloom != none { leaves at=(.12, (rand(seed, i, 2) - .5) * wide * .5, high * (t * .86 + .07)) size=(.24, half * 1.8, high * .26) count=(14 * wide) leaf=1 fill=.5 seed=(seed + i + 9) paint=bloom }
+    }
+  } }
+}
+"##
+const BUILT_5: str = r##"# People on one skeleton: two legs with knees, two arms with elbows, a head with a face.
 # One call draws somebody in every pose, from all eight sides:
 #
 #   style forest
@@ -611,10 +695,14 @@ def folk_face(eyes, skin, beard, tiny) {
   }
 }
 "##
-const BUILT_5: str = r##"# Gothic parts for houses: pointed windows, gablets, pinnacles and needles.
+const BUILT_6: str = r##"# Gothic parts for houses: pointed windows, gablets, pinnacles and needles.
 #
 #   use gothic
 #   place at=(0, 3, 0) turn=90 { lancet y=0 z=1 wide=.6 high=1.8   gablet y=0 z=3 half=.6 tall=1.4 }
+#   Deep windows need a hole in the wall and glass behind it, from the same list of (y, z, wide, high):
+#   let front = [(-1, 1, .5, 1.8), (1, 1, .5, 1.8)]
+#   part walls { box on=0,0,0 size=(6, 4, 4) paint=darkwall   place at=(0, 2, 0) turn=90 { holes front } }
+#   place at=(0, 2, 0) turn=90 { glazed front }
 #   needle at=(2, 1, 8) r=.9 tall=5 roof=plumslate
 #
 # Everything on a wall is drawn as if you look at the wall from outside: x comes toward you, y runs to
@@ -622,20 +710,25 @@ const BUILT_5: str = r##"# Gothic parts for houses: pointed windows, gablets, pi
 
 ramp trimstone #3a3d4a #5b5f70 #7f8496 #a1a6b6 #bfc3cf #dcdfe6
 ramp darkstone #14161f #232733 #343a4b #495066 #636b82 #858da3
-ramp plum #120d15 #211824 #32263a #473852 #5f506b #7e708a
+ramp plum #121017 #201b26 #312a39 #443b4f #5a5066 #787082
 ramp amber #5c2c0e #7f4814 #a0661c #ba802c #cc9844 #deb468
 ramp gilt #4a2f08 #7c5412 #b98420 #dba838 #f2cb62 #fbe7a0
-ramp crimson #1f060a #360b13 #52121d #6d202d #8a404c #ab6f78
+ramp crimson #2a060d #4a0c1a #760f26 #9c1430 #b83a4e #d07884
+# Six colors of glass, not six steps of light: most pieces take one of the first three.
+ramp firelight #ffb52e #f58a1f #ffd768 #d8391f #a3205a #4a4fc0
 ramp blackoak #0f0c0b #1c1715 #2c2521 #3f3630 #574c43 #77695d
 
 paint trim = plain color=trimstone base=1.3 rough=.35
 paint darkwall = stone color=darkstone base=1.6 rough=.6 size=(.62, .34, .62)
+paint blocks = stone color=trimstone base=2.0 rough=.35 size=(.72, .40, .72)
 paint darkflat = plain color=darkstone base=1.4 rough=.5
-paint plumslate = shingles color=plum base=1.7 rough=.6 size=(.24, .30, .24)
+paint plumslate = shingles color=plum base=1.7 rough=.6 size=(.38, .34, .38)
 paint goldwork = metal color=gilt base=2.6
 paint banner = cloth color=crimson base=2 rough=.3
 paint ambers = glass color=amber base=1.7 span=1.3 size=(.21, .21, .21)
+paint burning = stained color=firelight size=(.27, .36, .27)
 paint night = plain color=ink base=.6
+paint lampglass = glass color=firelight base=2 size=(1, 1, 1)
 paint blackwood = wood color=blackoak base=1.5 rough=.5
 
 # The upper half of a pointed arch: where two circles meet.
@@ -651,7 +744,52 @@ def arch_line(y, z, wide, high, r, out_, paint_) {
   tube path=[(out_, y - h, z), (out_, y - h, s), (out_, y - h + wide * .134, s + wide * .5), (out_, y, s + wide * .866), (out_, y + h - wide * .134, s + wide * .5), (out_, y + h, s), (out_, y + h, z)] r=r bends=3 paint=paint_
 }
 
-# A pointed opening. high goes up to the tip.
+# The outline of a pointed opening, from the middle of its foot.
+def arch_(w, h) = [(-w / 2, 0), (w / 2, 0), (w / 2, h - w * .9), (w * .44, h - w * .62), (w * .31, h - w * .33), (w * .15, h - w * .11), (0, h), (-w * .15, h - w * .11), (-w * .31, h - w * .33), (-w * .44, h - w * .62), (-w / 2, h - w * .9)]
+def holes(list, deep=.7) { for o in list { cut plate at=(0, o.x, o.y) path=arch_(o.z, o.w) thick=deep } }
+
+# Glass deep in the wall, a frame of two steps, a bar with a cross piece and a sill that sheds the rain.
+def glazed(list, glass=burning, frame=trim, deep=.2, hood=yes) {
+  for o in list {
+    let w = o.z
+    let h = o.w
+    let s = o.y + h - w * .9
+    part pane_ { plate at=(-deep, o.x, o.y) path=arch_(w + .08, h + .05) thick=.06 paint=glass }
+    part tracery {
+      if w > .42 { box on=(-deep + .06, o.x, o.y) size=(.07, .055, h - w * .3) paint=frame }
+      for z in (h > 1.5 ? [o.y + h * .36, s] : [s]) { box at=(-deep + .05, o.x, z) size=(.06, w, .05) paint=frame }
+    }
+    part reveal { tube path=[(.01, o.x - w / 2 - .04, o.y), (.01, o.x - w / 2 - .04, s), (.01, o.x - w * .33, s + w * .56), (.01, o.x, s + w * .95), (.01, o.x + w * .33, s + w * .56), (.01, o.x + w / 2 + .04, s), (.01, o.x + w / 2 + .04, o.y)] r=.055 bends=2 paint=frame }
+    if hood { part hood_ { tube path=[(.06, o.x - w / 2 - .17, s - .08), (.07, o.x - w * .42, s + w * .62), (.08, o.x, s + w * 1.12), (.07, o.x + w * .42, s + w * .62), (.06, o.x + w / 2 + .17, s - .08)] r=.06 bends=3 paint=frame } }
+    part sill {
+      box at=(-.02, o.x, o.y - .06) size=(.42, w + .3, .10) paint=frame
+      box at=(.10, o.x, o.y - .15) size=(.14, w + .2, .09) paint=frame
+    }
+  }
+}
+
+# A round window with six petals. Its hole: wheel_hole.
+def wheel_hole(y, z, r) { cut can from=(-.4, y, z) to=(.4, y, z) r=r }
+def wheel(y, z, r=.5, glass=burning, frame=trim) {
+  part pane_ { can from=(-.24, y, z) to=(-.16, y, z) r=(r + .03) paint=glass }
+  part rose {
+    ring at=(.03, y, z) r=(r + .05) thick=.075 turn=(0, 90, 0) paint=frame
+    ring at=(.06, y, z) r=(r + .20) thick=.055 turn=(0, 90, 0) paint=frame
+    ring at=(-.10, y, z) r=(r * .3) thick=.035 turn=(0, 90, 0) paint=frame
+    for i in 0..6 { let a = i * 60 + 30
+      rod from=(-.10, y + cos(a) * r * .3, z + sin(a) * r * .3) to=(-.10, y + cos(a) * r, z + sin(a) * r) r=.032 paint=frame }
+  }
+}
+
+# Paler stones up an edge of the house, long and short in turns. Stand it on the corner itself.
+def quoins(at, low=0, high=3, paint_=blocks) {
+  part quoin { for i in 0..(floor((high - low) / .36)) {
+    let long_ = i % 2 == 0
+    box on=(at.x, at.y, low + i * .36) size=(long_ ? .62 : .38, long_ ? .38 : .62, .33) paint=paint_ round=.02
+  } }
+}
+
+# A pointed opening that lies flat on the wall. high goes up to the tip.
 def lancet(y=0, z=1, wide=.6, high=1.7, glass=ambers, frame=trim, sill=yes, bar=yes) {
   let s = z + high - wide * .866
   part pane_ { box on=(.02, y, z) size=(.08, wide, s - z) paint=glass }
@@ -724,7 +862,11 @@ def pinnacle(at, low=0, high=3, half=.2, tall=1.4, shaft=darkflat, frame=trim, s
   place at=(at.x, at.y, 0) {
     part pinnacle {
       box on=(0, 0, low) size=(half * 2, half * 2, high - low) paint=shaft
-      for x in [-1, 1] { for y in [-1, 1] { box on=(x * half, y * half, low) size=(half * .5, half * .5, high - low) paint=frame } }
+      for x in [-1, 1] { for y in [-1, 1] { rod from=(x * half, y * half, low) to=(x * half, y * half, high) r=(half * .30) paint=frame } }
+      for a in [0, 90, 180, 270] { place turn=(0, 0, a) {
+        rod from=(half * 1.02, 0, low) to=(half * 1.02, 0, high) r=(half * .2) paint=frame
+        prism on=(half * 1.05, 0, high) size=(half * .5, half * 2.3, half * 2.4) ridge=x paint=frame
+      } }
       for z in [low, mix(low, high, .5), high] { box on=(0, 0, z - .06) size=(half * 2.8, half * 2.8, .13) paint=frame }
       box on=(0, 0, high) size=(half * 2.3, half * 2.3, tall) taper=.05 paint=spike
       for i in 0..3 { for a in [0, 90, 180, 270] {
@@ -823,16 +965,34 @@ def stack(at, high=9, wide=.8, deep=.8, wall=darkwall, frame=trim) {
   } }
 }
 
-def flag(y=0, z=4, wide=.55, long=2.0) {
-  part flag {
-    rod from=(.18, y - wide * .7, z) to=(.18, y + wide * .7, z) r=.035 paint=goldwork
-    box on=(.16, y, z - long) size=(.04, wide, long) paint=banner
-    for e in [-1, 1] { box on=(.18, y + e * wide / 2, z - long) size=(.04, .06, long) paint=goldwork }
-    prism on=(.16, y, z - long - .25) size=(.04, wide, .25) ridge=x turn=(180, 0, 0) paint=banner
+# A long banner with two tails and a golden hem.
+def flag(y=0, z=4, wide=.55, long=2.0, cloth_=banner) {
+  let w = wide / 2
+  part flag_hem { plate at=(.17, y, z) path=[(-w - .05, 0), (w + .05, 0), (w + .05, -long - .08), (0, -long + .20), (-w - .05, -long - .08)] thick=.03 paint=goldwork }
+  part flag { plate at=(.20, y, z) path=[(-w, 0), (w, 0), (w, -long), (0, -long + .30), (-w, -long)] thick=.05 paint=cloth_ }
+  part flag_rod {
+    rod from=(.22, y - w - .16, z) to=(.22, y + w + .16, z) r=.035 paint=goldwork
+    for e in [-1, 1] { ball at=(.22, y + e * (w + .18), z) r=.075 paint=goldwork }
   }
 }
+
+# A burning lantern on an iron arm. It lights the wall and the ground at night.
+def wall_lamp(y=0, z=2.3, power=9) {
+  part lamp_arm {
+    tube path=[(0, y, z), (.28, y, z + .16), (.5, y, z + .05)] r=.03 paint=iron
+    rod from=(.5, y, z + .05) to=(.5, y, z - .1) r=.02 paint=iron
+  }
+  part lantern {
+    box at=(.5, y, z - .26) size=(.17, .17, .24) paint=lampglass
+    box at=(.5, y, z - .11) size=(.26, .26, .05) paint=iron
+    box on=(.5, y, z - .09) size=(.2, .2, .12) taper=.2 paint=iron
+    box at=(.5, y, z - .40) size=(.22, .22, .04) paint=iron
+    for a in [-1, 1] { for b in [-1, 1] { rod from=(.5 + a * .09, y + b * .09, z - .4) to=(.5 + a * .09, y + b * .09, z - .1) r=.016 paint=iron } }
+  }
+  lamp at=(.78, y, z - .26) power=power
+}
 "##
-const BUILT_6: str = r##"# Trees, bushes, rocks and grass. Sizes are in units of the style.
+const BUILT_7: str = r##"# Trees, bushes, rocks and grass. Sizes are in units of the style.
 #
 #   use nature
 #   tree height=2.4 crown=1.6           a round tree
@@ -925,11 +1085,11 @@ def stump(r=.16, high=.22, bark_=bark, top=bark) {
   }
 }
 "##
-const BUILT_7: str = r##"# Somebody to stand beside things, so that you see how large they are.
+const BUILT_8: str = r##"# Somebody to stand beside things, so that you see how large they are.
 use folk
 folk hair=brown shirt=red trousers=coal
 "##
-const BUILT_8: str = r##"# sprig on one page
+const BUILT_9: str = r##"# sprig on one page
 
 An asset is a small text file. sprig builds it out of shapes in 3D and draws it pixel by pixel in
 the style of a game, from every side and in every pose. You never count pixels, except in a stamp.
@@ -1058,10 +1218,11 @@ pub fn built_in() -> Vec<Built> {
         Built { name: "styles/plain", text: BUILT_1 },
         Built { name: "styles/sunlit", text: BUILT_2 },
         Built { name: "kits/building", text: BUILT_3 },
-        Built { name: "kits/folk", text: BUILT_4 },
-        Built { name: "kits/gothic", text: BUILT_5 },
-        Built { name: "kits/nature", text: BUILT_6 },
-        Built { name: "kits/person", text: BUILT_7 },
-        Built { name: "docs/guide", text: BUILT_8 },
+        Built { name: "kits/clutter", text: BUILT_4 },
+        Built { name: "kits/folk", text: BUILT_5 },
+        Built { name: "kits/gothic", text: BUILT_6 },
+        Built { name: "kits/nature", text: BUILT_7 },
+        Built { name: "kits/person", text: BUILT_8 },
+        Built { name: "docs/guide", text: BUILT_9 },
     ]
 }

@@ -60,8 +60,32 @@ fn melt(a: f32, b: f32, k: f32) -> f32 {
     mixf(b, a, h) - k * h * (1.0 - h)
 }
 
+/// How far a point is from a closed outline. Negative inside.
+fn outline(points: [V3], p: Prim, y: f32, z: f32) -> f32 {
+    let from = p.from.to_u64()
+    let n = p.many.to_u64()
+    let least: f32 = 1000000.0
+    let inside = false
+    let a = points[from + n - 1]
+    for i in from..from + n {
+        let b = points[i]
+        let ey = b.y - a.y
+        let ez = b.z - a.z
+        let wy = y - a.y
+        let wz = z - a.z
+        let t = clampf((wy * ey + wz * ez) / (ey * ey + ez * ez).max(0.0000001), 0.0, 1.0)
+        let dy = wy - ey * t
+        let dz = wz - ez * t
+        // The middle of a lathe is no wall.
+        if !(p.form == .Lathe && a.y <= 0.0 && b.y <= 0.0) { least = least.min(dy * dy + dz * dz) }
+        if (a.z > z) != (b.z > z) && y < ey * (z - a.z) / ez + a.y { inside = !inside }
+        a = b
+    }
+    if inside { 0.0 - least.sqrt() } else { least.sqrt() }
+}
+
 /// How far a point is from the surface of a shape. Negative inside.
-pub fn Prim.dist(p: Prim, world: V3) -> f32 {
+pub fn Prim.dist(p: Prim, points: [V3], world: V3) -> f32 {
     let q = p.spot.take(world)
     let h = p.half
     let d: f32 = match p.form {
@@ -109,15 +133,36 @@ pub fn Prim.dist(p: Prim, world: V3) -> f32 {
             let slope = (q.x.abs() * 2.0 * h.z + (q.z - h.z) * h.x) / run
             slope.max(0.0 - h.z - q.z).max(q.y.abs() - h.y)
         }
+        .Lathe => {
+            // taper holds the number of flat sides, or 0 when it is round.
+            let r = (q.x * q.x + q.y * q.y).sqrt()
+            if p.taper >= 3.0 {
+                let step = 6.2831853 / p.taper
+                let a = std.f32.atan2(q.y, q.x)
+                r *= std.f32.cos(a - (a / step).round() * step)
+            }
+            outline(points, p, r, q.z)
+        }
+        .Plate => {
+            let flat = outline(points, p, q.y, q.z)
+            let deep = q.x.abs() - h.x
+            let a = flat.max(0.0)
+            let b = deep.max(0.0)
+            flat.max(deep).min(0.0) + (a * a + b * b).sqrt()
+        }
     }
     d * p.spot.s
 }
 
 pub fn Scene.dist(s: Scene, b: Solid, p: V3) -> f32 {
     let from = b.first.to_u64()
-    let d = s.prims[from].dist(p)
+    let d = s.prims[from].dist(s.points, p)
     for i in from + 1..from + b.count.to_u64() {
-        let q = s.prims[i].dist(p)
+        if s.prims[i].join == .Cut && d > 0.0 - 0.02 {
+            let away = p.sub(s.prims[i].spot.t)
+            if away.dot(away) > s.prims[i].ball * s.prims[i].ball { continue }
+        }
+        let q = s.prims[i].dist(s.points, p)
         d = match s.prims[i].join {
             .Add => if s.prims[i].blend > 0.0005 { melt(d, q, s.prims[i].blend) } else { d.min(q) },
             .Cut => d.max(0.0 - q),
@@ -135,7 +180,7 @@ fn Scene.owner(s: Scene, b: Solid, p: V3) -> u64 {
     let near: f32 = 1000000.0
     for i in from..from + b.count.to_u64() {
         if i > from && s.prims[i].join != .Add { continue }
-        let d = s.prims[i].dist(p)
+        let d = s.prims[i].dist(s.points, p)
         if d < near { near = d; best = i }
     }
     best
@@ -201,7 +246,7 @@ fn Prim.hull(p: Prim) -> V3 {
     let grow = p.blend * 0.25
     let box_ = match p.form {
         .Box => v3(h.x * p.taper.max(1.0), h.y * p.taper.max(1.0), h.z),
-        .Ball | .Prism => h,
+        .Ball | .Prism | .Lathe | .Plate => h,
         .Rod => v3(r, r, h.z + r),
         .Can => v3(r, r, h.z),
         .Ring => v3(h.x + h.y, h.x + h.y, h.y),
@@ -252,7 +297,13 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let w = f.w.to_i32()
     let h = f.h.to_i32()
     let gates: Vec<Gate> = []
-    for id in 0..s.solids.len() {
+    let order: Vec<u64> = [i for i in 0..s.solids.len()]
+    // What stands in front comes first, so that most of what is behind is never searched.
+    if s.style.finish == .Relight {
+        let near: Vec<f32> = [b.mid.dot(cam.toward) for b in s.solids]
+        order.sort_by() { a, b => near[b].cmp(near[a]) }
+    }
+    for id in order {
         let b = s.solids[id]
         if layer >> b.layer & 1 == 0 { continue }
         let fat = s.fat(b, cam)
@@ -421,7 +472,7 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         f.px[i].ramp = got.ramp
         f.px[i].hue = got.hue
         if got.glow { f.px[i].flags |= GLOW }
-        if s.paints[prim.paint.to_u64()].look == .Glass { f.px[i].flags |= PANE }
+        if s.paints[prim.paint.to_u64()].look == .Glass || s.paints[prim.paint.to_u64()].look == .Stained { f.px[i].flags |= PANE }
     }
 }
 

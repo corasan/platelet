@@ -21,6 +21,7 @@ pub struct Options {
     style: str = "",
     kind: str = "",
     alone: bool = false,
+    near: str = "",
     all_sides: bool = false,
 }
 
@@ -201,6 +202,7 @@ pub fn check(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails {
 
 pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     if o.files.len() == 0 { fail wrong("which file? Write: sprig look chest.sprig") }
+    if !o.near.is_empty() { return look_near(o)? }
     if o.files.len() > 1 || o.vary.len() > 0 || o.seeds > 1 { return look_many(o)? }
     let from = std.perf.now_ns()
     let name = base_name(o.files[0])
@@ -260,7 +262,8 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     let notes = inspect(v.all, v.sides, v.poses, fps)
     let n: u32 = 0
     for note in notes {
-        if note.fact { text.push("  ${note.msg}\n"); continue }
+        if note.fact && note.at is .None { text.push("  ${note.msg}\n"); continue }
+        if note.fact { if note.at is .Some(p) { v.spots.push(p) }; text.push("  [${v.spots.len()}] ${note.msg}\n"); continue }
         n += 1
         if note.at is .Some(p) { v.spots.push(p); text.push("  [${v.spots.len()}] ${note.msg}\n") } else { text.push("  - ${note.msg}\n") }
     }
@@ -273,6 +276,64 @@ pub fn look(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
     Answer { text: move text, pictures: [move out] }
 }
 
+/// One part so close that every pixel can be judged, by day and by night.
+fn look_near(o: Options) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
+    let from = std.perf.now_ns()
+    let files: Vec<Loaded> = [load(o.files[0])?]
+    let plan = build(files[0].code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
+    let all = develop(files, [take(0, o, o.pose, 0, o.dir ?? plan.front())])?
+    let d: view Done = all[0]
+    let f: view Frame = d.shot.frame
+    let w = f.w.to_i32()
+    let x0: i32 = 100000
+    let y0: i32 = 100000
+    let x1: i32 = -1
+    let y1: i32 = -1
+    let names: Vec<str> = []
+    for i in 0..f.px.len() {
+        if f.px[i].flags & HIT == 0 { continue }
+        let name = d.scene.part_name(f.px[i].part)
+        let known = false
+        for n in names { if n == name { known = true } }
+        if name == o.near {
+            x0 = std.num.min(x0, i.to_i32() % w)
+            x1 = std.num.max(x1, i.to_i32() % w)
+            y0 = std.num.min(y0, i.to_i32() / w)
+            y1 = std.num.max(y1, i.to_i32() / w)
+        }
+        if !known { names.push(move name) }
+    }
+    let parts = o.near.split(",")
+    if parts.len() == 2 {
+        // A place in the picture, counted from the anchor like in the notes.
+        let x = match try std.num.parse_f64(parts[0]) { .Ok(v) => v.to_i32(), .Err(_) => fail wrong("--near needs a part or a place like 12,-80") }
+        let y = match try std.num.parse_f64(parts[1]) { .Ok(v) => v.to_i32(), .Err(_) => fail wrong("--near needs a part or a place like 12,-80") }
+        x0 = x + f.ax
+        x1 = x0
+        y0 = y + f.ay
+        y1 = y0
+    }
+    if x1 < 0 { fail wrong("nobody sees a part '${o.near}' from here${near_word(o.near, names)}. There is: ${std.text.join(names, " ")}") }
+    let wide = clampi(x1 - x0 + 12, 60, 140)
+    let tall = clampi(y1 - y0 + 12, 60, 110)
+    let left = (x0 + x1 - wide) / 2
+    let top = (y0 + y1 - tall) / 2
+    let panels: Vec<Panel> = []
+    let zoom = std.num.max(fit(wide, tall, 860, 800, 10), 4)
+    for night in [false, true] {
+        let b = in_game(all, [0], night)
+        let (l, u, _, _) = d.shot.bounds(true)
+        let cut = Board.new(wide.to_u32(), tall.to_u32(), PAPER)
+        cut.paste(b, 0 - (left - f.ax + 10 + l), 0 - (top - f.ay + u + 12))
+        panels.push(Panel { title: if night { "NIGHT" } else { "${o.near} ${zoom}X" }, board: cut.zoomed(if night { std.num.max(zoom / 2, 2) } else { zoom }) })
+    }
+    let out = if o.out.is_empty() { "out/${base_name(o.files[0])}.near.png" } else { o.out.clone() }
+    save_board(stack("${base_name(o.files[0])}   ${o.near}", panels), out)?
+    Answer { text: "close up: $out, ${wide}x$tall px of the picture from ${left - f.ax},${top - f.ay} (${ms_since(from)} ms)\n", pictures: [move out] }
+}
+
+fn clampi(v: i32, lo: i32, hi: i32) -> i32 { std.num.min(std.num.max(v, lo), hi) }
+
 fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> {
     let notes = all[0].check("")
     for k in sides {
@@ -281,6 +342,7 @@ fn inspect(all: [Done], sides: [u64], poses: [Strip], fps: [Pose]) -> Vec<Note> 
         for m in named { notes.push(Note { msg: m.msg.clone(), at: .None }) }
     }
     if all[0].contrast() is .Some(n) { notes.push(move n) }
+    for n in all[0].bare() { notes.push(Note { msg: n.msg.clone(), at: n.at, fact: true }) }
     for n in all[0].scene.floating() { notes.push(Note { msg: n.msg.clone(), at: .None }) }
     let every: Vec<u64> = if sides.len() > 0 { [k for k in sides] } else { [0] }
     for n in hidden_parts(all, every) { notes.push(Note { msg: n.msg.clone(), at: .None }) }

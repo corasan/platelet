@@ -2,7 +2,7 @@
 namespace sprig
 
 @derive(Copy, Eq)
-pub enum Form { Box, Ball, Rod, Can, Ring, Prism }
+pub enum Form { Box, Ball, Rod, Can, Ring, Prism, Lathe, Plate }
 
 @derive(Copy, Eq)
 pub enum Join { Add, Cut, Keep }
@@ -21,6 +21,11 @@ pub struct Prim {
     /// How wide the top of a box is, compared to its foot.
     taper: f32,
     paint: u32,
+    /// Lathe and plate: where their outline lies in the list of points.
+    from: u32 = 0,
+    many: u32 = 0,
+    /// The ball around it. A cut is only asked about points inside.
+    ball: f32 = 1000000.0,
 }
 
 /// Shapes that are drawn as one body: the first one, and what was cut from it or melted into it.
@@ -48,7 +53,7 @@ pub struct PartInfo {
 }
 
 @derive(Copy, Eq)
-pub enum Look { Plain, Cloth, Stone, Brick, Wood, Planks, Shingles, Thatch, Metal, Hair, Skin, Plaster, Moss, Glass, Mail, Dirt, Glow, Crystal, Burning }
+pub enum Look { Plain, Cloth, Stone, Brick, Wood, Planks, Shingles, Thatch, Metal, Hair, Skin, Plaster, Moss, Glass, Mail, Dirt, Glow, Crystal, Burning, Stained }
 
 @derive(Copy)
 pub struct Paint {
@@ -164,6 +169,8 @@ pub const NONE: u32 = 4294967295
 
 pub struct Scene {
     prims: Vec<Prim>,
+    /// Outlines of lathes and plates. y is the way out or along, z is up.
+    points: Vec<V3>,
     solids: Vec<Solid>,
     parts: Vec<PartInfo>,
     layers: Vec<str>,
@@ -194,7 +201,7 @@ pub fn dir_index(name: str) -> Option<u32> {
 
 pub fn Scene.new() -> Scene {
     Scene {
-        prims: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
+        prims: [], points: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
         style: Style { ramps: [], palette: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
     }
 }

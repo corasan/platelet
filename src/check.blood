@@ -81,6 +81,62 @@ pub fn Done.check(d: Done, label: str) -> Vec<Note> {
     out
 }
 
+/// Large places where nothing happens. A photograph of a real house has none, so they give a drawing away.
+pub fn Done.bare(d: Done) -> Vec<Note> {
+    let out: Vec<Note> = []
+    let f: view Frame = d.shot.frame
+    if d.scene.style.finish != .Relight { return out }
+    let w = f.w.to_i32()
+    let h = f.h.to_i32()
+    // How many pixels to the nearest line, edge or other part: two sweeps over the picture.
+    let far: Vec<i32> = []
+    for i in 0..f.px.len() {
+        let p = f.px[i]
+        let x = i.to_i32() % w
+        let y = i.to_i32() / w
+        let edge = p.flags & HIT == 0 || p.flags & (RIM | HAND | LEAF | PANE) != 0
+        if !edge {
+            for by in SIDES {
+                let (dx, dy) = by
+                let q = f.at(x + dx, y + dy)
+                if q.part != p.part || q.n.dot(p.n) < 0.75 { edge = true }
+            }
+        }
+        far.push(if edge { 0 } else { 1000 })
+    }
+    for i in 0..far.len() {
+        let x = i.to_i32() % w
+        if x > 0 { far[i] = std.num.min(far[i], far[i - 1] + 1) }
+        if i >= w.to_u64() { far[i] = std.num.min(far[i], far[i - w.to_u64()] + 1) }
+    }
+    let i = far.len()
+    while i > 0 {
+        i -= 1
+        let x = i.to_i32() % w
+        if x + 1 < w { far[i] = std.num.min(far[i], far[i + 1] + 1) }
+        if i + w.to_u64() < far.len() { far[i] = std.num.min(far[i], far[i + w.to_u64()] + 1) }
+    }
+    let told: Vec<u32> = []
+    for _ in 0..3u32 {
+        let best: u64 = 0
+        let most: i32 = 0
+        for j in 0..far.len() {
+            if far[j] <= most { continue }
+            let known = false
+            for t in told { if t == f.px[j].part { known = true } }
+            if !known { most = far[j]; best = j }
+        }
+        // Tiles and stones may lie quietly on a larger piece than smooth things.
+        if most.to_f32() < d.scene.style.scale * 0.95 { break }
+        let part = f.px[best].part
+        told.push(part)
+        let x = best.to_i32() % w - f.ax
+        let y = best.to_i32() / w - f.ay
+        out.push(Note { msg: "'${d.scene.part_name(part)}' is bare for ${most * 2} px here. A window, a band, a dormer, ivy, a crack or a shadow would break it up", at: .Some((x, y)), fact: true })
+    }
+    out
+}
+
 /// How much of it has nearly the color of the ground.
 pub fn Done.contrast(d: Done) -> Option<Note> {
     let s: view Style = d.scene.style

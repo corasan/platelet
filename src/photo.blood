@@ -219,6 +219,11 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
             n = n.add(p.n)
             ao += p.ao
             depth = depth.max(p.depth)
+            if p.flags & PANE != 0 && s.is_stained(p) {
+                // Stained glass burns a little by day too.
+                sun = sun.add(c.mul(0.30))
+                sky = sky.add(c.mul(0.30))
+            }
             if p.flags & PANE != 0 { lamp += c.x.max(c.y).max(c.z) * PANE_POWER }
             if s.lamps.len() > 0 && (sx + sy) % 2 == 0 { lamp += 2.0 * c.x.max(c.y) * s.lamplight(rig, p.p, p.n) }
             let away = (sx * 2 - FINE + 1).abs() + (sy * 2 - FINE + 1).abs()
@@ -232,6 +237,8 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
     best.ao = ao * k
     Cell4 { px: best, sun: sun.mul(k), sky: sky.mul(k), lamp: clampf(lamp * k * 0.25, 0.0, 1.0).sqrt() }
 }
+
+fn Scene.is_stained(s: Scene, p: Px) -> bool { p.solid != NONE && s.paints[s.prims[s.solids[p.solid.to_u64()].first.to_u64()].paint.to_u64()].look == .Stained }
 
 const PANE_POWER: f32 = 1.1
 

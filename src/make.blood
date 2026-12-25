@@ -767,14 +767,14 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
         "fx" => m.fx_command(c, at)?,
         "key" => m.key_command(c, at)?,
         "stamp" => m.stamp(c, at, frame)?,
-        "box" | "ball" | "sphere" | "ellipsoid" | "rod" | "capsule" | "can" | "cylinder" | "cone" | "ring" | "torus" | "prism" | "roof" | "beam" | "tube" => {
+        "box" | "ball" | "sphere" | "ellipsoid" | "rod" | "capsule" | "can" | "cylinder" | "cone" | "ring" | "torus" | "prism" | "roof" | "beam" | "tube" | "lathe" | "plate" => {
             let a = m.args(c, at)?
             m.shape(c, at, n.text, mut a, .Add)?
         }
         _ => {
             if m.defs.lookup(n.sym) is .Some(d) { return m.call_def(c, at, d, frame)? }
             if m.style_command(c, at)? { return }
-            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
+            let known: Vec<str> = ["part", "layer", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
             for i in 0..c.names.list.len() {
                 if m.defs.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
             }
@@ -914,12 +914,12 @@ fn look_named(name: str) -> Option<Look> {
         "wood" => .Some(Look.Wood), "planks" => .Some(Look.Planks), "shingles" => .Some(Look.Shingles), "thatch" => .Some(Look.Thatch),
         "metal" => .Some(Look.Metal), "hair" => .Some(Look.Hair), "skin" => .Some(Look.Skin), "plaster" => .Some(Look.Plaster),
         "moss" => .Some(Look.Moss), "glass" => .Some(Look.Glass), "mail" => .Some(Look.Mail), "dirt" => .Some(Look.Dirt),
-        "glow" => .Some(Look.Glow), "crystal" => .Some(Look.Crystal), "burning" => .Some(Look.Burning),
+        "glow" => .Some(Look.Glow), "crystal" => .Some(Look.Crystal), "burning" => .Some(Look.Burning), "stained" => .Some(Look.Stained),
         _ => .None,
     }
 }
 
-const LOOKS: str = "plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail dirt glow crystal burning"
+const LOOKS: str = "plain cloth stone brick wood planks shingles thatch metal hair skin plaster moss glass mail dirt glow crystal burning stained"
 
 /// paint oak = planks color=wood base=1.4 size=.2
 fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {

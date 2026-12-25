@@ -1,8 +1,9 @@
 # A gothic noble house: the house of glass.
-# Its idea is one tall bay of burning amber windows under a needle of its own. The family likes to be seen.
+# Its idea is one tall bay of burning windows under a needle of its own. The family likes to be seen.
 # Plot 10 by 8 m, front to the left. `--set great=1` makes a greater house.
 style sunlit
 use gothic
+use clutter
 param great = 0
 views 4
 
@@ -12,73 +13,108 @@ let wide = 4.0
 let rise = great ? 4.4 : 3.9
 let y0 = -1.0
 let bay = -1.5
+let gable = top_ + rise * .30
 
-part foot { box on=(.3, y0, 0) size=(long + .3, wide + .3, .4) paint=trim }
+# Every window: how far along the wall, how high, how wide, how tall
+let front = great ? [(-3.05, 1.1, .5, 1.9), (-2.45, 1.1, .5, 1.9), (-1.2, 4.0, .5, 1.85), (-.6, 4.0, .5, 1.85), (-3.05, 4.0, .5, 1.85), (-2.45, 4.0, .5, 1.85)] : [(-3.05, 1.1, .5, 1.9), (-2.45, 1.1, .5, 1.9)]
+let side_ = great ? [(-.78, 1.1, .54, 2.0), (0, 1.1, .54, 2.25), (.78, 1.1, .54, 2.0), (-.78, 4.0, .54, 1.8), (0, 4.0, .54, 2.0), (.78, 4.0, .54, 1.8)] : [(-.78, 1.1, .54, 1.9), (0, 1.1, .54, 2.15), (.78, 1.1, .54, 1.9)]
+let west = great ? [(0, 1.1, .54, 2.0), (.72, 1.1, .54, 2.0), (0, 4.0, .54, 1.8), (.72, 4.0, .54, 1.8)] : [(0, 1.1, .54, 1.9), (.72, 1.1, .54, 1.9)]
+
+part foot {
+  box on=(.3, y0, 0) size=(long + .34, wide + .34, .42) paint=blocks
+  box on=(.3, y0, .42) size=(long + .2, wide + .2, .09) paint=trim
+}
 part walls {
   box on=(.3, y0, 0) size=(long, wide, top_) paint=darkwall
   prism on=(.3, y0, top_) size=(long - .1, wide, rise) ridge=x paint=darkwall
+  place at=(.3, y0 + wide / 2, 0) turn=(0, 0, 90) { holes front }
+  place at=(.3 + long / 2, y0, 0) { holes side_
+  wheel_hole y=0 z=gable r=.52 }
+  place at=(.3 - long / 2, y0, 0) turn=(0, 0, 180) { holes west
+  wheel_hole y=0 z=gable r=.52 }
 }
-part bands { for z in (great ? [3.2, 6.2] : [3.5]) { box on=(.3, y0, z) size=(long + .22, wide + .22, .17) paint=trim } }
+part bands { for z in (great ? [3.55, 6.25] : [3.5]) {
+  box on=(.3, y0, z) size=(long + .22, wide + .22, .13) paint=blocks
+  box on=(.3, y0, z - .09) size=(long + .12, wide + .12, .09) paint=trim
+} }
 steep_roof at=(.3, y0, top_) long=long wide=wide tall=rise over=.22 ends=.05
 finial at=(4.05, y0, top_ + rise + .1) size=.55
 
-# The bay: five sides of glass, from the ground to the eaves and beyond.
+# The bay: a core of glass, and five sides of thin stone in front of it.
 let r = great ? 1.45 : 1.3
 let glass_top = top_ + (great ? 1.6 : 1.0)
-octagon at=(bay, 1.05, 0) r=r high=(glass_top + .1)
-collar at=(bay, 1.05, 0) r=(r + .16) high=.45
+octagon at=(bay, 1.05, .4) r=(r - .16) high=(glass_top - .4) paint_=burning
+collar at=(bay, 1.05, 0) r=(r + .16) high=.42 paint_=blocks
+collar at=(bay, 1.05, .42) r=(r + .06) high=.42 paint_=blocks
+collar at=(bay, 1.05, .84) r=(r + .12) high=.1
 collar at=(bay, 1.05, glass_top) r=(r + .16) high=.22
-if great { collar at=(bay, 1.05, 3.55) r=(r + .13) high=.2 }
-for a in [0, 45, 90, 135] {
+let face = r * .828
+let lift = great ? 3.55 : 99
+if great { collar at=(bay, 1.05, 3.40) r=(r + .06) high=.56 paint_=blocks
+collar at=(bay, 1.05, 3.90) r=(r + .13) high=.1 }
+for a in [0, 45, 90, 135, 180] {
   place at=(bay, 1.05, 0) turn=(0, 0, a) { place at=(r, 0, 0) {
-    if great {
-      lights count=2 y=0 z=.85 wide=.40 high=2.45 gap=.1
-      lights count=2 y=0 z=4.1 wide=.40 high=3.5 gap=.1
-    } else { lights count=2 y=0 z=.85 wide=.36 high=3.5 gap=.09 }
+    let floors_ = great ? [(.94, 2.46), (4.0, glass_top - 4.0)] : [(.94, glass_top - .94)]
+    for f in floors_ {
+      let w = face * .40
+      part stonework {
+        plate at=(-.06, 0, f.x) path=[(-face / 2, 0), (face / 2, 0), (face / 2, f.y), (-face / 2, f.y)] thick=.16 paint=trim
+        for e in [-1, 1] { cut plate at=(-.06, e * w * .56, f.x) path=arch_(w, f.y - .32) thick=.4 }
+        for z in [f.x + f.y * .33, f.x + f.y * .62] { box at=(-.10, 0, z) size=(.06, face * .9, .05) paint=trim }
+      }
+      part tracery { for e in [-1, 1] { tube path=[(.04, e * w * .56 - w / 2, f.x), (.04, e * w * .56 - w / 2, f.x + f.y - .32 - w * .9), (.04, e * w * .56 - w * .3, f.x + f.y - .32 - w * .33), (.04, e * w * .56, f.x + f.y - .28), (.04, e * w * .56 + w * .3, f.x + f.y - .32 - w * .33), (.04, e * w * .56 + w / 2, f.x + f.y - .32 - w * .9), (.04, e * w * .56 + w / 2, f.x)] r=.035 bends=2 paint=trim } }
+    }
     gablet y=0 z=(glass_top + .2) half=(r * .40) tall=1.25 fill=darkflat size=.09
+    part foil { ring at=(.12, 0, glass_top + .62) r=.14 thick=.04 turn=(0, 90, 0) paint=trim }
   } }
 }
 for i in 0..8 {
   let a = 22.5 + i * 45
-  pinnacle at=(bay + cos(a) * (r / .924 + .05), 1.05 + sin(a) * (r / .924 + .05)) low=0 high=(glass_top + .3) half=.12 tall=.9 shaft=trim
+  pinnacle at=(bay + cos(a) * (r / .924 + .05), 1.05 + sin(a) * (r / .924 + .05)) low=0 high=(glass_top + .3) half=.11 tall=.9 shaft=trim
 }
 needle at=(bay, 1.05, glass_top + .22) r=(r * .98) tall=(great ? 6.4 : 5.0) rings=(great ? 3 : 2)
 
 # The front
-place at=(.3, y0 + wide / 2, 0) turn=90 {
+place at=(.3, y0 + wide / 2, 0) turn=(0, 0, 90) {
   portal y=-.9 wide=1.05 high=2.35
-  lights count=2 y=-2.75 z=1.15 wide=.45 high=1.75
-  if great { for y in [-.9, -2.75] { lights count=2 y=y z=4.0 wide=.45 high=1.8 } }
+  glazed front
   buttress y=-1.85 high=(top_ - .4)
-  gablet y=-.9 z=(top_ + .05) half=.85 tall=2.0 fill=darkwall out_=.0
-  rose y=-.9 z=(top_ + .7) r=.30
+  part porch_gable { prism on=(-.1, -.9, top_ + .05) size=(.5, 1.7, 2.0) ridge=x paint=darkwall
+  wheel_hole y=-.9 z=(top_ + .72) r=.28 }
+  gablet y=-.9 z=(top_ + .05) half=.85 tall=2.0 out_=.2
+  place at=(.15, 0, 0) { wheel y=-.9 z=(top_ + .72) r=.28 }
+  wall_lamp y=-1.62 z=2.45
+  if great { flag y=-1.85 z=6.0 wide=.5 long=1.9 }
 }
 # The gable to the right
 place at=(.3 + long / 2, y0, 0) {
-  lights count=3 y=0 z=1.15 wide=.5 high=2.0
-  if great { lights count=3 y=0 z=4.0 wide=.5 high=1.95 }
-  rose y=0 z=(top_ + rise * .30) r=.52
+  glazed side_
+  wheel y=0 z=gable r=.52
+  for e in [-1, 1] { flag y=(e * 1.42) z=(great ? 5.9 : 3.3) wide=.42 long=(great ? 2.1 : 1.7) }
 }
 # The gable to the left, which you see when the house looks east
-place at=(.3 - long / 2, y0, 0) turn=180 {
-  lights count=2 y=.35 z=1.15 wide=.5 high=2.0
-  if great { lights count=2 y=.35 z=4.0 wide=.5 high=1.95 }
-  rose y=0 z=(top_ + rise * .30) r=.52
+place at=(.3 - long / 2, y0, 0) turn=(0, 0, 180) {
+  glazed west
+  wheel y=0 z=gable r=.52
+  flag y=1.42 z=(great ? 5.9 : 3.3) wide=.42 long=(great ? 2.1 : 1.7)
 }
 finial at=(-3.45, y0, top_ + rise + .1) size=.55
 pinnacle at=(.3 - long / 2 - .02, y0 - wide / 2 - .02) high=(top_ + .3) half=.23 tall=1.6
-for y in [-1, 1] { pinnacle at=(.3 + long / 2 + .02, y0 + y * (wide / 2 + .02)) high=(top_ + .3) half=.23 tall=1.6 }
+for e in [-1, 1] { pinnacle at=(.3 + long / 2 + .02, y0 + e * (wide / 2 + .02)) high=(top_ + .3) half=.23 tall=1.6 }
 stack at=(2.0, y0 - .9, top_) high=(top_ + rise + .6)
 
-# A small garden wall and two clipped trees
+# A small garden wall, two clipped trees, and what the cook left outside
 part wall_ {
-  box on=(2.7, 3.4, 0) size=(2.6, .3, .75) paint=darkwall
-  box on=(2.7, 3.4, .75) size=(2.7, .44, .13) paint=trim
+  box on=(2.7, 3.4, 0) size=(2.6, .3, .72) paint=darkwall
+  box on=(2.7, 3.4, .72) size=(2.7, .44, .14) paint=blocks
 }
-for x in [1.4, 4.0] { pinnacle at=(x, 3.4) high=1.05 half=.2 tall=.6 }
-for x in [2.1, 3.3] {
-  part tub { can on=(x, 2.5, 0) h=.45 r=.24 r2=.33 paint=trim }
-  part tree_ {
-    leaves on=(x, 2.5, .45) size=(.85, .85, 1.7) shape=cone count=420 leaf=3 paint=needles
-  }
+for q in [1.4, 4.0] { pinnacle at=(q, 3.4) high=1.05 half=.18 tall=.6 }
+for q in [.55, 2.35] {
+  part tub { lathe on=(q, 1.85, 0) path=[(.22, 0), (.33, .40), (.38, .42), (.38, .52), (.30, .52)] paint=trim }
+  part tree_ { leaves on=(q, 1.85, .45) size=(.8, .8, 1.7) shape=cone count=520 leaf=1.4 paint=needles }
 }
+bush at=(3.1, 2.7, 0) size=.75 bloom=red
+bush at=(3.75, 2.55, 0) size=.6 bloom=cream
+barrel at=(4.55, 1.55, 0)
+barrel at=(4.6, .85, 0) size=.85
+crate at=(4.55, .2, 0) size=.5 turn=12

@@ -189,6 +189,26 @@ fn in_game(all: [Done], pick: [u64], night: bool) -> Board {
 
 /// Night, with rings of light around everything that glows.
 fn darken(all: [Done], pick: [u64], mut b: Board, spots: [i32], ay: i32) {
+    if all[pick[0]].scene.style.finish == .Relight {
+        // Blue light of the sky, and warm light of the lamps.
+        for i in 0..b.rgb.len() {
+            let c = linear_of(b.rgb[i])
+            b.rgb[i] = pack(from_linear(c.x * 0.05), from_linear(c.y * 0.075), from_linear(c.z * 0.17))
+        }
+        for i in 0..pick.len() {
+            let s: view Shot = all[pick[i]].shot
+            for j in 0..s.frame.px.len() {
+                if s.frame.px[j].flags & HIT == 0 || j >= s.sky.len() { continue }
+                let x = spots[i] - s.frame.ax + j.to_i32() % s.frame.w.to_i32()
+                let y = ay - s.frame.ay + j.to_i32() / s.frame.w.to_i32()
+                let v = s.lamp[j] * s.lamp[j] * 4.0
+                let c = s.sky[j]
+                let glow = if s.frame.px[j].flags & GLOW != 0 { 1.0f32 } else { 0.0 }
+                b.dot(x, y, pack(from_linear(c.x * 0.09 + v * 1.1 + glow), from_linear(c.y * 0.13 + v * 0.58 + glow * 0.6), from_linear(c.z * 0.30 + v * 0.20 + glow * 0.2)))
+            }
+        }
+        return
+    }
     let lights: Vec<V3> = []
     let glows: Vec<bool> = Vec.filled(b.rgb.len(), false)
     for i in 0..pick.len() {

@@ -1,0 +1,83 @@
+# Small things that stand around a house and tell who lives there. Everything is in metres and stands on `at`.
+#
+#   use clutter
+#   barrel at=(3, 2, 0)   crate at=(3.6, 2.2, 0) turn=20   sacks at=(2, 2.4, 0)   bench at=(0, 3, 0) turn=90
+#   bush at=(1, 3, 0) size=.8 bloom=red   pot at=(1, 2, 0)   logs at=(4, 0, 0)   ivy at=(0, 2.05, 0) turn=90 wide=1.4 high=3
+#
+# Put three or four in one group and leave the rest of the ground empty. A group at a corner looks best.
+
+paint staves = wood color=oak base=1.7 rough=.7
+paint board_ = planks color=wood base=1.8 size=(.16, 2, .16)
+paint sackcloth = cloth color=sack base=2.2 rough=.6
+paint clay = plain color=tile base=2 rough=.5
+paint soil_ = dirt color=dirt base=1
+paint hedge = plain color=leaf base=1.8 span=2.4
+paint logwood = wood color=wood base=1.6 rough=.8
+
+def barrel(at, size=1, lying=no) {
+  place at=at scale=size turn=(lying ? 90 : 0, 0, 0) {
+    part barrel { lathe on=(0, 0, 0) path=[(.25, 0), (.31, .18), (.335, .38), (.31, .60), (.25, .78), (.215, .78), (.215, .72)] paint=staves }
+    part hoops { for h in [(.285, .10), (.332, .28), (.332, .50), (.285, .69)] { ring at=(0, 0, h.y) r=h.x thick=.02 paint=iron } }
+  }
+}
+def crate(at, size=.6, turn=0) {
+  place at=at turn=(0, 0, turn) {
+    part crate { box on=(0, 0, 0) size=(size * .94, size * .94, size * .9) paint=board_ }
+    part crate_edge {
+      for a in [-1, 1] { for b in [-1, 1] { box on=(a * size * .46, b * size * .46, 0) size=(.09, .09, size * .94) paint=timber } }
+      for z in [.045, size * .9] { for a in [-1, 1] {
+        box at=(a * size * .46, 0, z) size=(.09, size, .08) paint=timber
+        box at=(0, a * size * .46, z) size=(size, .09, .08) paint=timber
+      } }
+    }
+  }
+}
+def sack(at, size=.5, turn=0) {
+  place at=at turn=(0, 0, turn) scale=size {
+    part sack {
+      lathe on=(0, 0, 0) path=[(.42, 0), (.56, .15), (.55, .5), (.38, .85), (.13, 1.0), (.12, 1.06), (.22, 1.22)] paint=sackcloth
+      ring at=(0, 0, 1.03) r=.13 thick=.035 paint=leather
+    }
+  }
+}
+def sacks(at) {
+  sack at=at size=.52
+  sack at=(at + (.45, .22, 0)) size=.46 turn=40
+  sack at=(at + (.2, -.3, 0)) size=.58 turn=80
+}
+def bench(at, turn=0, long=1.5) {
+  place at=at turn=(0, 0, turn) { part bench {
+    box at=(0, 0, .46) size=(.36, long, .07) paint=timber
+    for e in [-1, 1] { box on=(0, e * long * .38, 0) size=(.28, .09, .44) paint=timber }
+    beam from=(0, -long * .38, .22) to=(0, long * .38, .22) size=(.06, .08) paint=timber
+  } }
+}
+def bush(at, size=.8, bloom=none, dense=1) {
+  part bush {
+    leaves on=at size=(size, size, size * .85) count=(260 * dense * size) leaf=2 paint=hedge
+    if bloom != none { leaves on=(at + (0, 0, size * .1)) size=(size * 1.04, size * 1.04, size * .82) count=(34 * size) leaf=1 fill=.05 paint=bloom }
+  }
+}
+def pot(at, size=.5, bloom=none) {
+  part pot { lathe on=at path=[(size * .28, 0), (size * .42, size * .62), (size * .50, size * .64), (size * .50, size * .78), (size * .40, size * .78), (size * .38, size * .7)] paint=clay }
+  bush at=(at + (0, 0, size * .6)) size=(size * 1.25) bloom=bloom
+}
+def logs(at, turn=0, long=1.0, rows=3) {
+  place at=at turn=(0, 0, turn) { part logs {
+    for r in 0..rows { for i in 0..(rows + 1 - r) {
+      let q = (i - (rows - r) / 2) * .23
+      can from=(-long / 2 + rand(r, i) * .08, q, .115 + r * .195) to=(long / 2 + rand(i, r) * .08, q, .115 + r * .195) r=(.10 + rand(i, r, 3) * .018) paint=logwood
+    } }
+  } }
+}
+# Climbing leaves on a wall. `at` is the foot of the wall, and x points away from it after `turn`.
+def ivy(at, turn=0, wide=1.4, high=3, bloom=none, seed=1) {
+  place at=at turn=(0, 0, turn) { part ivy {
+    for i in 0..7 {
+      let t = i / 6
+      let half = wide * (.52 - .32 * t) * (.8 + .4 * rand(seed, i))
+      leaves at=(.06, (rand(seed, i, 2) - .5) * wide * .5 * (1 - t * .3), high * (t * .86 + .07)) size=(.26, half * 2, high * .30) count=(150 * wide) leaf=1.6 fill=.9 seed=(seed + i) paint=hedge
+      if bloom != none { leaves at=(.12, (rand(seed, i, 2) - .5) * wide * .5, high * (t * .86 + .07)) size=(.24, half * 1.8, high * .26) count=(14 * wide) leaf=1 fill=.5 seed=(seed + i + 9) paint=bloom }
+    }
+  } }
+}
