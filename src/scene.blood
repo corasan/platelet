@@ -126,6 +126,10 @@ pub struct Fx {
     layer: u32,
 }
 
+/// A lantern. Its light only burns at night, in games that light their sprites themselves.
+@derive(Copy)
+pub struct Lamp { at: V3, power: f32 }
+
 pub struct Ramp { name: str, colors: Vec<u32> }
 
 pub struct Pose { name: str, frames: u32, fps: f32, loops: bool }
@@ -168,6 +172,7 @@ pub struct Scene {
     stamps: Vec<Stamp>,
     marks: Vec<Mark>,
     fx: Vec<Fx>,
+    lamps: Vec<Lamp>,
     style: Style,
     poses: Vec<Pose>,
     params: Vec<str>,
@@ -189,7 +194,7 @@ pub fn dir_index(name: str) -> Option<u32> {
 
 pub fn Scene.new() -> Scene {
     Scene {
-        prims: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [],
+        prims: [], solids: [], parts: [], layers: ["base"], paints: [], tufts: [], stamps: [], marks: [], fx: [], lamps: [],
         style: Style { ramps: [], palette: [] }, poses: [], params: [], views: 1, lean: 0.0, shadow: true, floats: false, tall: .None,
     }
 }

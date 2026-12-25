@@ -2,7 +2,7 @@
 namespace sprig
 
 @derive(Copy)
-pub struct Coat { ramp: u32, tone: f32, glow: bool, n: V3 }
+pub struct Coat { ramp: u32, tone: f32, glow: bool, n: V3, hue: V3 }
 
 /// Soft light from the sun and the sky, from 0 to 1.
 pub fn Scene.form(s: Scene, n: V3, ao: f32) -> f32 {
@@ -88,6 +88,16 @@ fn Prim.relief(p: Prim, c: Paint, q: V3, n: V3, g: V3, scale: f32, seed: u32) ->
     n.add(du.mul(a)).add(dv.mul(b)).unit()
 }
 
+/// The random number of the stone, board or shingle that a point lies on, or of the whole shape.
+fn Prim.piece_luck(p: Prim, c: Paint, q: V3, n: V3, scale: f32, seed: u32) -> f32 {
+    let (u, v) = p.flat(q, n)
+    match c.look {
+        .Stone | .Shingles | .Thatch | .Planks => cell(u, v, c.size, scale, seed, 1.0).luck,
+        .Brick => cell(u, v, c.size, scale, seed, 0.0).luck,
+        _ => unit_of(stir(seed, 23)),
+    }
+}
+
 /// One stone, brick or shingle: its own random number, and how many pixels away its left and lower edges are.
 @derive(Copy)
 struct Cell { luck: f32, left: f32, low: f32, up: f32 }
@@ -110,12 +120,14 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
     let c = s.paints[p.paint.to_u64()]
     let q = p.spot.take(at)
     let seed = stir(b.seed, c.seed)
-    let scale = cam.scale * p.spot.s
+    // Joints are a pixel wide. A photograph has finer ones, and its samples soften them.
+    let photo = s.style.finish == .Relight
+    let scale = (if photo { s.style.scale * 1.7 } else { cam.scale }) * p.spot.s
     // Fine grain is measured in people, so that a stone looks the same in every game.
     let g = q.mul(1.0 / s.style.person)
     let inked = s.style.finish == .Inked
     let hard = hard_tone(n, cam)
-    let tone = c.base + (if !c.lit { 0.0 } else if inked { hard } else if s.style.finish == .Relight { c.span * 0.45 } else { s.form(n, ao) * c.span })
+    let tone = c.base + (if !c.lit { 0.0 } else if inked { hard } else if photo { c.span * 0.45 } else { s.form(n, ao) * c.span })
     let ramp = c.ramp
     let glow = c.glow
     let own = unit_of(stir(seed, 5)) - 0.5
@@ -168,10 +180,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             let k = cell(u, v, c.size, scale, seed, 1.0)
             tone += (k.luck - 0.5) * (0.8 + c.rough * (if straw { 1.6f32 } else { 2.8 })) + (noise(g, 3.0, 8) - 0.5) * 1.4 * c.rough
             if c.moss == 0.0 && k.luck * 5.0 % 1.0 < 0.16 { ramp = c.also }
-            // Where the game lights the relief itself, painted joints would count twice.
-            let joint: f32 = if s.style.finish == .Relight { 0.45 } else { 1.0 }
-            if k.low < 1.0 { tone -= (if straw { 0.7 } else { 1.5 }) * joint }
-            else if k.low < 2.0 { tone += 0.5 * joint }
+            if k.low < 1.0 { tone -= if straw { 0.7 } else { 1.5 } } else if k.low < 2.0 { tone += 0.5 }
             if k.left < 1.0 && !straw { tone -= 0.8 }
         }
         .Metal => {
@@ -233,6 +242,18 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, cam: 
             tone = 1.8 + s.form(n, ao) * 1.8 + leaf * 4.0
         } else if patch < top + 0.03 { tone -= 0.8 }
     }
-    let bent = if s.style.finish == .Relight { p.relief(c, q, n, g, scale, seed) } else { n }
-    Coat { ramp, tone: clampf(tone, c.low, c.high), glow, n: bent }
+    tone = clampf(tone, c.low, c.high)
+    if !photo { return Coat { ramp, tone, glow, n, hue: v3(0.0, 0.0, 0.0) } }
+    // Every stone and every shingle has a little color of its own, and dirt stays in the hollows.
+    let own_luck = p.piece_luck(c, q, n, scale, seed)
+    let hue = s.style.blend(ramp, tone)
+    let gray = luma(hue)
+    let much = 0.70 + 0.65 * own_luck
+    let warm = (own_luck * 13.0 % 1.0 - 0.5) * 0.14
+    hue = v3((gray + (hue.x - gray) * much) * (1.0 + warm), gray + (hue.y - gray) * much, (gray + (hue.z - gray) * much) * (1.0 - warm))
+    if c.look != .Glass && c.look != .Metal {
+        let dirt = clampf((0.8 - ao) * 1.3, 0.0, 0.6)
+        hue = hue.mul(1.0 - dirt).add(v3(0.024, 0.015, 0.010).mul(dirt))
+    }
+    Coat { ramp, tone, glow, n: p.relief(c, q, n, g, scale, seed), hue }
 }

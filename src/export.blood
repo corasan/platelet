@@ -152,7 +152,7 @@ fn film(path: str, o: Options, lantern: bool) -> Reel needs { std.sys.Fs, std.ta
 
 struct Shots { cuts: Vec<Cut>, entries: Vec<Entry>, marks: Vec<Mark> }
 
-fn film_one(c: Code, t: Take, name: str, layers: u32, many: bool, lantern: bool) -> Shots fails { Oops } {
+fn film_one(c: Code, t: Take, name: str, layers: u32, many: bool, lantern: bool) -> Shots needs { std.tasks.Tasks } fails { Oops } {
     let out = Shots { cuts: [], entries: [], marks: [] }
     let tail = if t.pose.is_empty() { "" } else { "_${t.pose}_${t.frame}" }
     let side = if !many { "" } else if lantern { "_${lantern_side(t.dir)}" } else { "_${DIRS[t.dir.to_u64()]}" }
@@ -507,7 +507,7 @@ detect_3d/compress_to=0
 "##
 
 /// The six pictures for a game that lights its sprites itself.
-fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs } fails { Oops } {
+fn export_relight(path: str, o: Options, out: str) -> str needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     let l = load(path)?
     let plan = build(l.code, Ask { pose: o.pose.clone(), seed: o.seed, sets: o.sets.clone() })?
     if plan.style.finish != .Relight { fail wrong("the relight export needs: style sunlit") }
@@ -560,9 +560,7 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
                     sky.push(solid_ | c)
                 } else {
                     sun.push(solid_ | pack(from_linear(a.x), from_linear(a.y), from_linear(a.z)))
-                    // Behind the windows burns a lamp at night. The lead between the panes stays darker.
-                    let pane = p.flags & PANE != 0
-                    sky.push((if pane { byte(clampf(20.0 + p.tone * 38.0, 30.0, 130.0)) << 24 } else { 0 }) | pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
+                    sky.push(byte(s.lamp[i] * 255.0) << 24 | pack(from_linear(b.x), from_linear(b.y), from_linear(b.z)))
                 }
                 let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
                 let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)

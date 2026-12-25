@@ -102,6 +102,7 @@ fn Scene.stand(mut s: Scene, by: Spot) {
         if s.stamps[i].face is .Some(d) { s.stamps[i].face = .Some(by.turn(d)) }
     }
     for i in 0..s.marks.len() { s.marks[i].at = by.put(s.marks[i].at) }
+    for i in 0..s.lamps.len() { s.lamps[i].at = by.put(s.lamps[i].at) }
     for i in 0..s.fx.len() { s.fx[i].spot = by.after(s.fx[i].spot) }
 }
 
@@ -754,6 +755,13 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
             let foot = m.flag_arg(c, at, mut a, "foot", false)?
             a.done(c, "at foot")?
             m.scene.marks.push(Mark { name: move name, at: m.spot.put(p), raw: m.spot.put(p), foot })
+        }
+        "lamp" => {
+            let a = m.args(c, at)?
+            let p = m.vec_arg(c, at, mut a, "at", v3(0.0, 0.0, 0.0))?
+            let power = m.num_arg(c, at, mut a, "power", 10.0)?
+            a.done(c, "at power")?
+            m.scene.lamps.push(Lamp { at: m.spot.put(p), power: power.to_f32() })
         }
         "leaves" => m.leaves(c, at)?,
         "fx" => m.fx_command(c, at)?,

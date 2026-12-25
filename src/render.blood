@@ -14,6 +14,8 @@ pub struct Px {
     part: u32,
     ramp: u32,
     flags: u32,
+    /// Its own color without any light. Only games that light their sprites themselves need it.
+    hue: V3,
 }
 
 pub const HIT: u32 = 1
@@ -38,7 +40,7 @@ pub struct Frame {
 const FAR: f32 = -1000000.0
 
 pub fn blank_px() -> Px {
-    Px { depth: FAR, tone: 0.0, ao: 1.0, n: v3(0.0, 0.0, 1.0), p: v3(0.0, 0.0, 0.0), solid: NONE, part: 0, ramp: 0, flags: 0 }
+    Px { depth: FAR, tone: 0.0, ao: 1.0, n: v3(0.0, 0.0, 1.0), p: v3(0.0, 0.0, 0.0), solid: NONE, part: 0, ramp: 0, flags: 0, hue: v3(0.0, 0.0, 0.0) }
 }
 
 pub fn Frame.new(w: u32, h: u32, ax: i32, ay: i32) -> Frame {
@@ -192,6 +194,56 @@ pub fn Scene.canvas(s: Scene, cam: Camera, layer: u32, room: i32) -> Frame {
     Frame.new((x1 - x0 + 2 * room).to_u32(), (y1 - y0 + 2 * room).to_u32(), room - x0, room - y0)
 }
 
+/// Half the size of the box around a shape, in its own space.
+fn Prim.hull(p: Prim) -> V3 {
+    let h = p.half
+    let r = h.x.max(h.y)
+    let grow = p.blend * 0.25
+    let box_ = match p.form {
+        .Box => v3(h.x * p.taper.max(1.0), h.y * p.taper.max(1.0), h.z),
+        .Ball | .Prism => h,
+        .Rod => v3(r, r, h.z + r),
+        .Can => v3(r, r, h.z),
+        .Ring => v3(h.x + h.y, h.x + h.y, h.y),
+    }
+    v3(box_.x + grow, box_.y + grow, box_.z + grow)
+}
+
+/// A ray into the box around a shape. Everything a ray needs is worked out once for all pixels.
+@derive(Copy)
+struct Gate { half: V3, from: V3, dx: V3, dy: V3, way: V3 }
+
+fn Prim.gate(p: Prim, cam: Camera, fat: f32) -> Gate {
+    let k = 1.0 / p.spot.s
+    let wide = p.hull()
+    let more = fat * k + 0.0001
+    Gate {
+        half: v3(wide.x + more, wide.y + more, wide.z + more),
+        from: p.spot.take(v3(0.0, 0.0, 0.0)),
+        dx: p.spot.unturn(cam.right).mul(k),
+        dy: p.spot.unturn(cam.up).mul(k),
+        way: p.spot.unturn(cam.toward).mul(k),
+    }
+}
+
+/// Where the ray leaves the box toward the viewer, and where it enters it from behind.
+@inline
+fn Gate.pass(g: Gate, u: f32, v: f32) -> (f32, f32) {
+    let o = g.from.add(g.dx.mul(u)).add(g.dy.mul(v))
+    let first: f32 = 1000000.0
+    let last: f32 = -1000000.0
+    let ways = [(o.x, g.way.x, g.half.x), (o.y, g.way.y, g.half.y), (o.z, g.way.z, g.half.z)]
+    for w in ways {
+        let (at, d, h) = w
+        if d.abs() < 0.000001 { if at.abs() > h { return (-1000000.0, 1000000.0) }; continue }
+        let a = (h - at) / d
+        let b = (0.0 - h - at) / d
+        first = first.min(a.max(b))
+        last = last.max(a.min(b))
+    }
+    (first, last)
+}
+
 /// Finds the nearest body behind every pixel. Fills in depth, body and place.
 pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let eps = 0.12 / cam.scale
@@ -199,51 +251,75 @@ pub fn Scene.cast(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let ground = !s.floats && s.lean == 0.0 && cam.toward.z > 0.05
     let w = f.w.to_i32()
     let h = f.h.to_i32()
+    let gates: Vec<Gate> = []
     for id in 0..s.solids.len() {
         let b = s.solids[id]
         if layer >> b.layer & 1 == 0 { continue }
         let fat = s.fat(b, cam)
-        let reach = b.reach + fat
+        let k = (b.reach + fat) * cam.scale
         let cx = f.ax.to_f32() + b.mid.dot(cam.right) * cam.scale
         let cy = f.ay.to_f32() - b.mid.dot(cam.up) * cam.scale
-        let k = reach * cam.scale
-        let near = b.mid.dot(cam.toward) + reach
-        let x0 = std.num.max((cx - k - 0.5).floor().to_i32(), 0)
-        let x1 = std.num.min((cx + k + 0.5).ceil().to_i32(), w)
-        let y0 = std.num.max((cy - k - 0.5).floor().to_i32(), 0)
-        let y1 = std.num.min((cy + k + 0.5).ceil().to_i32(), h)
+        if cy + k + 1.0 < 0.0 || cy - k - 1.0 > f.h.to_f32() || cx + k + 1.0 < 0.0 || cx - k - 1.0 > f.w.to_f32() { continue }
+        // Only the pixels inside the boxes around its shapes.
+        gates.truncate(0)
+        let left: f32 = 1000000.0
+        let right: f32 = -1000000.0
+        let top: f32 = 1000000.0
+        let foot: f32 = -1000000.0
+        for i in b.first.to_u64()..b.first.to_u64() + b.count.to_u64() {
+            let p = s.prims[i]
+            if p.join != .Add { continue }
+            let g = p.gate(cam, fat)
+            let q = p.spot.s * p.spot.s * cam.scale
+            let mx = f.ax.to_f32() + p.spot.t.dot(cam.right) * cam.scale
+            let my = f.ay.to_f32() - p.spot.t.dot(cam.up) * cam.scale
+            let rx = (g.dx.x.abs() * g.half.x + g.dx.y.abs() * g.half.y + g.dx.z.abs() * g.half.z) * q
+            let ry = (g.dy.x.abs() * g.half.x + g.dy.y.abs() * g.half.y + g.dy.z.abs() * g.half.z) * q
+            left = left.min(mx - rx)
+            right = right.max(mx + rx)
+            top = top.min(my - ry)
+            foot = foot.max(my + ry)
+            gates.push(g)
+        }
+        let first = s.prims[b.first.to_u64()]
+        // A plain box needs no search: its surface is the gate.
+        let plain = b.count == 1 && first.form == .Box && first.round == 0.0 && first.taper == 1.0
+        let x0 = std.num.max((left - 0.5).floor().to_i32(), 0)
+        let x1 = std.num.min((right + 0.5).ceil().to_i32(), w)
+        let y0 = std.num.max((top - 0.5).floor().to_i32(), 0)
+        let y1 = std.num.min((foot + 0.5).ceil().to_i32(), h)
         let y = y0
         while y < y1 {
-            let dy = y.to_f32() + 0.5 - cy
+            let v = 0.0 - ((y - f.ay).to_f32() + 0.5) / cam.scale
             let x = x0
             while x < x1 {
-                let dx = x.to_f32() + 0.5 - cx
-                let room = k * k - dx * dx - dy * dy
-                if room > 0.0 {
-                    let i = (y * w + x).to_u64()
-                    let half = room.sqrt() / cam.scale
-                    let mid = near - reach
-                    let start = mid + half
-                    let end = (mid - half).max(f.px[i].depth)
-                    if start > end {
-                        let base = cam.right.mul((x - f.ax).to_f32() / cam.scale + 0.5 / cam.scale).sub(cam.up.mul((y - f.ay).to_f32() / cam.scale + 0.5 / cam.scale))
-                        if ground { end = end.max((0.0 - base.z - 0.5 / cam.scale) / cam.toward.z) }
-                        let d = start
-                        let steps: u32 = 0
-                        while d > end && steps < 80 {
-                            let p = base.add(cam.toward.mul(d))
-                            let gap = s.dist(b, p) - fat
-                            if gap < eps {
-                                f.px[i].depth = d
-                                f.px[i].solid = id.to_u32()
-                                f.px[i].part = b.part
-                                f.px[i].flags = HIT
-                                f.px[i].p = p
-                                break
-                            }
-                            d -= gap * 0.94
-                            steps += 1
+                let u = ((x - f.ax).to_f32() + 0.5) / cam.scale
+                let start: f32 = -1000000.0
+                let end: f32 = 1000000.0
+                for g in gates {
+                    let (a, z) = g.pass(u, v)
+                    if a >= z { start = start.max(a); end = end.min(z) }
+                }
+                let i = (y * w + x).to_u64()
+                end = end.max(f.px[i].depth)
+                if start > end {
+                    let base = cam.right.mul(u).add(cam.up.mul(v))
+                    if ground { end = end.max((0.0 - base.z - 0.5 / cam.scale) / cam.toward.z) }
+                    let d = start
+                    let steps: u32 = 0
+                    while d > end && steps < 80 {
+                        let p = base.add(cam.toward.mul(d))
+                        let gap = if plain { 0.0 } else { s.dist(b, p) - fat }
+                        if gap < eps {
+                            f.px[i].depth = d
+                            f.px[i].solid = id.to_u32()
+                            f.px[i].part = b.part
+                            f.px[i].flags = HIT
+                            f.px[i].p = p
+                            break
                         }
+                        d -= gap * 0.94
+                        steps += 1
                     }
                 }
                 x += 1
@@ -286,10 +362,25 @@ fn Scene.bins(s: Scene, f: Frame, cam: Camera, layer: u32, room: f32) -> Bins {
     Bins { across, down, lists: move lists }
 }
 
+@inline
+fn way_of(v: f32) -> f32 { if v < 0.0 { -1.0 } else { 1.0 } }
+
+/// Which way a plain box faces at a point on it.
+fn Prim.box_side(b: Prim, p: V3) -> V3 {
+    let q = b.spot.take(p)
+    let x = q.x.abs() - b.half.x
+    let y = q.y.abs() - b.half.y
+    let z = q.z.abs() - b.half.z
+    b.spot.turn(if x > y && x > z { v3(way_of(q.x), 0.0, 0.0) } else if y > z { v3(0.0, way_of(q.y), 0.0) } else { v3(0.0, 0.0, way_of(q.z)) })
+}
+
 /// Works out which way every pixel faces, how closed in it is, and what it is made of.
 pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
     let person = s.style.person
-    let far = 0.25 * person
+    // With a whole sky of lights only the smallest hollows are left to find.
+    let photo = s.style.finish == .Relight
+    let probes: [f32] = if photo { [0.02, 0.055] } else { [0.05, 0.12, 0.25] }
+    let far = probes[probes.len() - 1] * person
     let bins = s.bins(f, cam, layer, far)
     let e = 0.4 / cam.scale
     let w = f.w.to_i32()
@@ -298,16 +389,17 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         let px = f.px[i]
         let b = s.solids[px.solid.to_u64()]
         let p = px.p
-        let n = v3(
+        let first = s.prims[b.first.to_u64()]
+        let n = if photo && b.count == 1 && first.form == .Box && first.round == 0.0 && first.taper == 1.0 { first.box_side(p) } else { v3(
             s.dist(b, v3(p.x + e, p.y, p.z)) - s.dist(b, v3(p.x - e, p.y, p.z)),
             s.dist(b, v3(p.x, p.y + e, p.z)) - s.dist(b, v3(p.x, p.y - e, p.z)),
             s.dist(b, v3(p.x, p.y, p.z + e)) - s.dist(b, v3(p.x, p.y, p.z - e)),
-        ).unit()
+        ).unit() }
         let x = i.to_i32() % w
         let y = i.to_i32() / w
         let near: [u32] = bins.lists[(y / TILE * bins.across + x / TILE).to_u64()]
         let ao: f32 = 0.0
-        for r in [0.05f32, 0.12, 0.25] {
+        for r in probes {
             let k = r * person
             let q = p.add(n.mul(k))
             let open = k
@@ -317,16 +409,17 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                 let lim = o.reach + open
                 if d.dot(d) < lim * lim { open = open.min(s.dist(o, q)) }
             }
-            ao += clampf(open / k, 0.0, 1.0) / 3.0
+            ao += clampf(open / k, 0.0, 1.0) / probes.len().to_f32()
         }
         // Things get darker where they meet the ground.
-        if !s.floats { ao *= clampf(0.55 + p.z / person * 1.5, 0.0, 1.0) }
+        if !s.floats && !photo { ao *= clampf(0.55 + p.z / person * 1.5, 0.0, 1.0) }
         let prim = s.prims[s.owner(b, p)]
         let got = s.paint_at(prim, b, p, n, ao, cam)
         f.px[i].n = got.n
         f.px[i].ao = ao
         f.px[i].tone = got.tone
         f.px[i].ramp = got.ramp
+        f.px[i].hue = got.hue
         if got.glow { f.px[i].flags |= GLOW }
         if s.paints[prim.paint.to_u64()].look == .Glass { f.px[i].flags |= PANE }
     }
@@ -343,11 +436,6 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
             let (local, out, r3) = t.leaf_at(i)
             let p = t.spot.put(local)
             let n = t.spot.turn(out).unit()
-            // Real leaves point everywhere, and a game that lights them itself shows that.
-            if s.style.finish == .Relight {
-                let h = stir(stir(t.seed, i), 91)
-                n = n.add(v3(unit_of(h) - 0.5, unit_of(stir(h, 1)) - 0.5, unit_of(stir(h, 2)) - 0.5).mul(1.2)).unit()
-            }
             if p.z < 0.0 && !s.floats { continue }
             let x = (f.ax.to_f32() + p.dot(cam.right) * cam.scale).floor().to_i32()
             let y = (f.ay.to_f32() - p.dot(cam.up) * cam.scale).floor().to_i32()
@@ -363,7 +451,7 @@ pub fn Scene.leaf_clouds(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
                 if xx < 0 || yy < 0 || xx >= w || yy >= h { continue }
                 let k = (yy * w + xx).to_u64()
                 if d > f.px[k].depth {
-                    f.px[k] = Px { depth: d, tone: tone + dt, ao: 0.4 + 0.6 * light, n, p, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF | (if paint.glow { GLOW } else { 0 }) }
+                    f.px[k] = Px { depth: d, tone: tone + dt, ao: 0.4 + 0.6 * light, n, p, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF | (if paint.glow { GLOW } else { 0 }), hue: v3(0.0, 0.0, 0.0) }
                 }
             }
         }

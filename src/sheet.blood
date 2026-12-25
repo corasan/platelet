@@ -21,7 +21,7 @@ pub fn develop(files: [Loaded], takes: [Take]) -> Vec<Done> needs { std.tasks.Ta
     out
 }
 
-pub fn one_shot(c: Code, t: Take, layer: u32) -> Done fails { Oops } {
+pub fn one_shot(c: Code, t: Take, layer: u32) -> Done needs { std.tasks.Tasks } fails { Oops } {
     let scene = build(c, Ask { pose: t.pose.clone(), frame: t.frame, dir: t.dir, seed: t.seed, sets: t.sets.clone() })?
     let shot = scene.shoot(layer)
     Done { scene: move scene, shot: move shot, dir: t.dir }

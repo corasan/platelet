@@ -13,7 +13,7 @@ fn say(words: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
     }
 }
 
-fn pixels_of(text: str, dir: u32) -> Vec<u32> needs { std.sys.Fs } fails { Oops } {
+fn pixels_of(text: str, dir: u32) -> Vec<u32> needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     one_shot(load_text("t.sprig", text)?.code, Take { file: 0, pose: "", frame: 0, dir, seed: 0, sets: [], label: "" }, NONE)?.shot.argb.clone()
 }
 
@@ -85,7 +85,7 @@ test "the same file gives the same pixels, and a param changes them" {
 }
 
 test "a style with a palette shows only its own colors" {
-    provide { std.sys.MemFs } {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
         let l = load_text("t.sprig", "style sunlit\nuse building\nhouse size=(4, 4) wall=lime top=tiles\ndoor side=front\nball at=(3, 0, .5) r=.4 paint=#ff00ff\n")?
         let d = one_shot(l.code, Take { file: 0, pose: "", frame: 0, dir: 1, seed: 0, sets: [], label: "" }, NONE)?
         assert d.scene.style.palette.len() > 100

@@ -1,0 +1,296 @@
+/// Pictures for games that light their sprites themselves. A camera sees soft light, because every
+/// pixel gathers many rays. So each pixel here is made of 16 samples, each sample asks the sun and a
+/// whole sky of small lights, and the samples are only then drawn together into one hard pixel.
+namespace sprig
+
+/// Samples along each side of a pixel.
+pub const FINE: i32 = 4
+const FINE_F: f32 = 4.0
+/// How many small lights the sky is made of. Each sample asks a quarter of them.
+const SKY_LIGHTS: u64 = 64
+const TURNS: u64 = 4
+/// Rows of pixels that one core draws at a time.
+const BAND: i32 = 16
+
+/// What was gathered for one pixel.
+@derive(Copy)
+struct Cell4 { px: Px, sun: V3, sky: V3, lamp: f32 }
+
+/// A sky light: where it is, and what it sees.
+struct SkyLight { to: V3, map: SunMap }
+
+struct Rig { sun: SunMap, sky: Vec<SkyLight>, down: Vec<V3>, hues: Vec<V3>, near: Vec<Vec<u32>> }
+
+/// The color of trodden ground, which throws light back up.
+const GROUND: V3 = V3 { x: 0.147, y: 0.117, z: 0.065 }
+
+fn even_way(i: u64, n: u64) -> V3 {
+    let z = 1.0 - (i.to_f32() + 0.5) / n.to_f32()
+    let r = (1.0 - z * z).max(0.0).sqrt()
+    let turn = i.to_f64() * 137.50776
+    v3(cosd(turn).to_f32() * r, sind(turn).to_f32() * r, z)
+}
+
+fn Scene.seen_from(s: Scene, to: V3, scale: f32, layer: u32) -> SunMap {
+    let help = if to.z > 0.99 { v3(1.0, 0.0, 0.0) } else { v3(0.0, 0.0, 1.0) }
+    let right = help.cross(to).unit()
+    let cam = Camera { toward: to, right, up: to.cross(right), scale }
+    let frame = s.canvas(cam, layer, 2)
+    s.cast(mut frame, cam, layer)
+    s.big_leaves(mut frame, cam, layer)
+    SunMap { cam, frame: move frame }
+}
+
+fn Scene.no_map(s: Scene) -> SunMap { SunMap { cam: s.style.camera(), frame: Frame.new(1, 1, 0, 0) } }
+
+fn Scene.rig(s: Scene, layer: u32) -> Rig needs { std.tasks.Tasks } {
+    let sun = s.style.sun.unit()
+    let ways: Vec<V3> = [even_way(i, SKY_LIGHTS) for i in 0..SKY_LIGHTS]
+    let jobs: Vec<u64> = [i for i in 0..SKY_LIGHTS + 1]
+    let maps = std.tasks.par_map_dynamic(jobs, 1) { i =>
+        if i == 0 { s.seen_from(sun, s.style.scale * 2.0, layer) } else { s.seen_from(ways[i - 1], s.style.scale * 0.6, layer) }
+    }
+    let sky: Vec<SkyLight> = []
+    let sun_map = s.no_map()
+    let i: u64 = 0
+    for m in move maps {
+        if i == 0 { sun_map = move m } else { sky.push(SkyLight { to: ways[i - 1], map: move m }) }
+        i += 1
+    }
+    let hues: Vec<V3> = [s.style.blend(p.ramp, p.base) for p in s.paints]
+    let near: Vec<Vec<u32>> = []
+    for l in s.lamps {
+        let list: Vec<u32> = []
+        for k in 0..s.solids.len() {
+            let b = s.solids[k]
+            if layer >> b.layer & 1 == 1 && b.mid.sub(l.at).len() < b.reach + LAMP_REACH { list.push(k.to_u32()) }
+        }
+        near.push(move list)
+    }
+    Rig { sun: move sun_map, sky: move sky, down: [v3(w.x, w.y, 0.0 - w.z) for w in ways], hues: move hues, near: move near }
+}
+
+const LAMP_REACH: f32 = 5.0
+
+/// How much light of the lamps falls on a point, for a white wall.
+fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3) -> f32 {
+    let sum: f32 = 0.0
+    for k in 0..s.lamps.len() {
+        let l = s.lamps[k]
+        let d = l.at.sub(p)
+        let far = d.len()
+        if far > LAMP_REACH || far < 0.02 { continue }
+        let to = d.mul(1.0 / far)
+        let face = n.dot(to)
+        if face <= 0.0 { continue }
+        let t: f32 = 0.04
+        let open = true
+        let steps: u32 = 0
+        while t < far - 0.16 && steps < 24 {
+            let q = p.add(n.mul(0.02)).add(to.mul(t))
+            let gap: f32 = 1.0
+            for id in rig.near[k] {
+                let b = s.solids[id.to_u64()]
+                let away = q.sub(b.mid)
+                let lim = b.reach + gap
+                if away.dot(away) < lim * lim { gap = gap.min(s.dist(b, q)) }
+            }
+            if gap < 0.004 { open = false; break }
+            t += gap.max(0.02)
+            steps += 1
+        }
+        if open { sum += face * l.power / (39.48 * far * far) }
+    }
+    sum
+}
+
+/// Light on one sample: of the sun with what the ground sends back, and of the sky.
+fn Scene.gather(s: Scene, rig: Rig, p: V3, n: V3, ao: f32, turn: u64, leaf: bool) -> (V3, V3) {
+    let to = rig.sun.cam.toward
+    let room: f32 = if leaf { 0.10 } else { 0.05 }
+    let facing = if leaf { n.dot(to).abs() * 0.8 + 0.1 } else { n.dot(to) }
+    let direct: f32 = if facing <= 0.0 || rig.sun.hides(p.add(n.mul(0.03)), room) { 0.0 } else { facing }
+    let warm = v3(0.0, 0.0, 0.0)
+    let cool = v3(0.0, 0.0, 0.0)
+    let all: f32 = 0.0
+    let soft: f32 = 1.4 / s.style.scale
+    let from = p.add(n.mul(0.07))
+    let i = turn
+    while i < SKY_LIGHTS {
+        let l: view SkyLight = rig.sky[i]
+        let k = if leaf { n.dot(l.to).abs() } else { n.dot(l.to) }
+        if k > 0.0 {
+            all += k
+            let id = l.map.blocker(from, soft)
+            if id == OPEN { cool = cool.add(v3(k, k, k)) }
+            else {
+                // Something is in the way. It sends some of its own color.
+                let hue = if id == NONE { v3(0.05, 0.08, 0.03) } else { rig.hues[s.prims[s.solids[id.to_u64()].first.to_u64()].paint.to_u64()] }
+                cool = cool.add(hue.mul(k * 0.45))
+                warm = warm.add(hue.mul(k * 0.22))
+            }
+        }
+        let g = rig.down[i]
+        let k = n.dot(g)
+        if k > 0.0 {
+            all += k
+            cool = cool.add(GROUND.mul(k * 0.7))
+            let far = p.z.max(0.0) / (0.0 - g.z).max(0.05)
+            if far < 14.0 && !rig.sun.hides(from.add(g.mul(far)), room) { warm = warm.add(GROUND.mul(k * to.z)) }
+        }
+        i += TURNS
+    }
+    let f = 1.0 / all.max(0.001)
+    // The maps don't see hollows smaller than a hand.
+    let hollow = 0.35 + 0.65 * ao
+    (v3(direct, direct, direct).add(warm.mul(f * hollow)), cool.mul(f * hollow))
+}
+
+/// Nothing is in the way.
+const OPEN: u32 = 4294967294
+
+/// What stands between a point and this light.
+fn SunMap.blocker(m: SunMap, p: V3, room: f32) -> u32 {
+    let x = (m.frame.ax.to_f32() + p.dot(m.cam.right) * m.cam.scale).floor().to_i32()
+    let y = (m.frame.ay.to_f32() - p.dot(m.cam.up) * m.cam.scale).floor().to_i32()
+    let q = m.frame.at(x, y)
+    if q.depth > p.dot(m.cam.toward) + room { q.solid } else { OPEN }
+}
+
+/// The whole picture, drawn in bands so that every core has something to do.
+fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks.Tasks } {
+    let f = s.canvas(cam, layer, 3)
+    let rig = s.rig(layer)
+    let shade = if s.shadow && !s.floats { s.ground_shadow(rig.sun, cam) } else { Shade { w: 0, h: 0, ax: 0, ay: 0, on: [] } }
+    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], lost: [] }
+    let w = shot.frame.w.to_i32()
+    let h = shot.frame.h.to_i32()
+    let ax = shot.frame.ax
+    let ay = shot.frame.ay
+    let tops: Vec<i32> = [y * BAND for y in 0..(h + BAND - 1) / BAND]
+    let bands = std.tasks.par_map_dynamic(tops, 1) { top => s.band(rig, cam, layer, w, std.num.min(BAND, h - top), ax, ay - top) }
+    let i: u64 = 0
+    for b in move bands {
+        for c in b {
+            shot.frame.px[i] = c.px
+            shot.sun.push(c.sun)
+            shot.sky.push(c.sky)
+            shot.lamp.push(c.lamp)
+            i += 1
+        }
+    }
+    shot
+}
+
+fn Scene.band(s: Scene, rig: Rig, cam: Camera, layer: u32, w: i32, h: i32, ax: i32, ay: i32) -> Vec<Cell4> {
+    let fine = Camera { scale: cam.scale * FINE_F, ..cam }
+    let f = Frame.new((w * FINE).to_u32(), (h * FINE).to_u32(), ax * FINE, ay * FINE)
+    s.cast(mut f, fine, layer)
+    s.shade(mut f, fine, layer)
+    s.big_leaves(mut f, fine, layer)
+    let out: Vec<Cell4> = []
+    for y in 0..h { for x in 0..w { out.push(s.develop_pixel(rig, f, x, y)) } }
+    out
+}
+
+/// Draws 16 samples together. A pixel is there when half of them are.
+fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32) -> Cell4 {
+    let none = v3(0.0, 0.0, 0.0)
+    let count: f32 = 0.0
+    let sun = none
+    let sky = none
+    let n = none
+    let lamp: f32 = 0.0
+    let depth: f32 = -1000000.0
+    let ao: f32 = 0.0
+    let best = blank_px()
+    let least: i32 = 1000
+    for sy in 0..FINE {
+        for sx in 0..FINE {
+            let p = f.px[((y * FINE + sy) * f.w.to_i32() + x * FINE + sx).to_u64()]
+            if p.flags & HIT == 0 { continue }
+            count += 1.0
+            let leaf = p.flags & LEAF != 0
+            let turn = ((sx + sy * 2) % 4).to_u64()
+            let (warm, cool) = s.gather(rig, p.p, p.n, p.ao, turn, leaf)
+            let c = p.hue
+            sun = sun.add(v3(c.x * warm.x, c.y * warm.y, c.z * warm.z))
+            sky = sky.add(v3(c.x * cool.x, c.y * cool.y, c.z * cool.z))
+            n = n.add(p.n)
+            ao += p.ao
+            depth = depth.max(p.depth)
+            if p.flags & PANE != 0 { lamp += c.x.max(c.y).max(c.z) * PANE_POWER }
+            if s.lamps.len() > 0 && (sx + sy) % 2 == 0 { lamp += 2.0 * c.x.max(c.y) * s.lamplight(rig, p.p, p.n) }
+            let away = (sx * 2 - FINE + 1).abs() + (sy * 2 - FINE + 1).abs()
+            if away < least { least = away; best = p }
+        }
+    }
+    if count < 7.5 { return Cell4 { px: blank_px(), sun: none, sky: none, lamp: 0.0 } }
+    let k = 1.0 / count
+    best.n = n.unit()
+    best.depth = depth
+    best.ao = ao * k
+    Cell4 { px: best, sun: sun.mul(k), sky: sky.mul(k), lamp: clampf(lamp * k * 0.25, 0.0, 1.0).sqrt() }
+}
+
+const PANE_POWER: f32 = 1.1
+
+/// Real leaves, thin and turned every way. `leaf` is their size in pixels.
+fn Scene.big_leaves(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
+    let w = f.w.to_i32()
+    let h = f.h.to_i32()
+    for t in s.tufts {
+        if layer >> t.layer & 1 == 0 { continue }
+        let paint = s.paints[t.paint.to_u64()]
+        let size = (0.45 + 0.42 * t.leaf.to_f32()) / s.style.scale
+        for i in 0..t.count {
+            let (local, out, r3) = t.leaf_at(i)
+            let p = t.spot.put(local)
+            if p.z < 0.0 && !s.floats { continue }
+            let cx = f.ax.to_f32() + p.dot(cam.right) * cam.scale
+            let cy = f.ay.to_f32() - p.dot(cam.up) * cam.scale
+            let r = size * cam.scale * 1.05 + 0.7
+            if cx + r < 0.0 || cy + r < 0.0 || cx - r > w.to_f32() || cy - r > h.to_f32() { continue }
+            let g = stir(stir(t.seed, i), 91)
+            let r4 = unit_of(g)
+            let r5 = unit_of(stir(g, 1))
+            let r6 = unit_of(stir(g, 2))
+            let n = t.spot.turn(out).unit().add(v3(r4 - 0.5, r5 - 0.5, r6 - 0.5).mul(1.3)).unit()
+            let along = n.cross(v3(r5 - 0.5, r6 - 0.5, r4 - 0.5)).unit()
+            let side = n.cross(along)
+            // A point of the picture as a point of the leaf: two equations with two unknowns.
+            let ax = along.dot(cam.right)
+            let ay = along.dot(cam.up)
+            let bx = side.dot(cam.right)
+            let by = side.dot(cam.up)
+            let det = ax * by - ay * bx
+            if det.abs() < 0.12 { continue }
+            let deep = clampf(local.z / t.size.z.max(0.0001) * 0.5 + 0.5, 0.0, 1.0)
+            let tone = clampf(paint.base + paint.span * 0.32 * deep + (r3 - 0.5) * (0.8 + paint.rough * 2.4), paint.low.max(0.0), paint.high)
+            let hue = s.style.blend(paint.ramp, tone)
+            let ao = 0.45 + 0.55 * clampf(local.len() / t.size.x.min(t.size.z).max(0.001), 0.0, 1.0)
+            let long = size * (0.8 + 0.4 * r4)
+            let wide = long * 0.62
+            let y = std.num.max((cy - r).floor().to_i32(), 0)
+            while y < std.num.min((cy + r).ceil().to_i32(), h) {
+                let x = std.num.max((cx - r).floor().to_i32(), 0)
+                while x < std.num.min((cx + r).ceil().to_i32(), w) {
+                    let dx = (x.to_f32() + 0.5 - cx) / cam.scale
+                    let dy = (cy - y.to_f32() - 0.5) / cam.scale
+                    let u = (dx * by - dy * bx) / det
+                    let v = (dy * ax - dx * ay) / det
+                    if u * u / (long * long) + v * v / (wide * wide) < 1.0 {
+                        let q = p.add(along.mul(u)).add(side.mul(v))
+                        let d = q.dot(cam.toward)
+                        let k = (y * w + x).to_u64()
+                        if d > f.px[k].depth {
+                            f.px[k] = Px { depth: d, tone, ao, n, p: q, solid: NONE, part: t.part, ramp: paint.ramp, flags: HIT | LEAF, hue }
+                        }
+                    }
+                    x += 1
+                }
+                y += 1
+            }
+        }
+    }
+}
