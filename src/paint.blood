@@ -118,9 +118,9 @@ struct Grit { layer: f32, grain: f32, crack: f32, slope: V3 }
 @derive(Copy)
 struct Bed { lift: f32, along: f32, across: f32, strong: f32, open: f32, seed: u32 }
 
-const CRACK_WIDE: f32 = 0.030
+const CRACK_WIDE: f32 = 0.040
 /// The share of the blocks in a rock that came apart.
-const CRACKED: f32 = 0.55
+const CRACKED: f32 = 0.82
 
 fn bed_at(q: V3, seed: u32) -> Bed {
     Bed {
@@ -130,7 +130,7 @@ fn bed_at(q: V3, seed: u32) -> Bed {
         across: (unit_of(stir(seed, 64)) - 0.5) * 0.5,
         strong: 0.15 + noise(q, 0.9, stir(seed, 78)) * 0.8,
         // Most cracks end somewhere, because rock does not split everywhere.
-        open: ramp_up(noise(q, 1.1, stir(seed, 73)) * 0.75 + noise(q, 3.1, 74) * 0.25, 0.46, 0.58),
+        open: ramp_up(noise(q, 1.1, stir(seed, 73)) * 0.75 + noise(q, 3.1, 74) * 0.25, 0.42, 0.54),
         seed,
     }
 }
@@ -158,7 +158,7 @@ fn Bed.crack(b: Bed, q: V3, n: V3) -> (f32, V3) {
     // Along the surface. One that lies nearly along a crack would show it as a wide stain.
     let along = way.sub(n.mul(way.dot(n)))
     let run = along.len()
-    let open = b.open * ramp_up(run, 0.25, 0.55) * ramp_up(wall.room, 0.02, 0.12)
+    let open = b.open * ramp_up(run, 0.25, 0.55) * ramp_up(wall.room, 0.01, 0.07)
     if open <= 0.0 { return (0.0, none) }
     // It gets thinner toward its end.
     let wide = CRACK_WIDE * (0.35 + 0.65 * b.open)
