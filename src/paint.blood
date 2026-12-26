@@ -118,9 +118,7 @@ struct Grit { layer: f32, grain: f32, crack: f32, slope: V3 }
 @derive(Copy)
 struct Bed { lift: f32, along: f32, across: f32, strong: f32, open: f32, seed: u32 }
 
-const CRACK_WIDE: f32 = 0.040
-/// The share of the blocks in a rock that came apart.
-const CRACKED: f32 = 0.82
+const CRACK_WIDE: f32 = 0.042
 
 fn bed_at(q: V3, seed: u32) -> Bed {
     Bed {
@@ -130,7 +128,7 @@ fn bed_at(q: V3, seed: u32) -> Bed {
         across: (unit_of(stir(seed, 64)) - 0.5) * 0.5,
         strong: 0.15 + noise(q, 0.9, stir(seed, 78)) * 0.8,
         // Most cracks end somewhere, because rock does not split everywhere.
-        open: ramp_up(noise(q, 1.1, stir(seed, 73)) * 0.75 + noise(q, 3.1, 74) * 0.25, 0.42, 0.54),
+        open: ramp_up(noise(q, 1.1, stir(seed, 73)) * 0.75 + noise(q, 3.1, 74) * 0.25, 0.44, 0.56),
         seed,
     }
 }
@@ -151,17 +149,16 @@ fn Bed.crack(b: Bed, q: V3, n: V3) -> (f32, V3) {
     if b.open <= 0.0 { return (0.0, none) }
     let here = blocks(q)
     let wall = split(here, 1.45, stir(b.seed, 71))
-    // Only some of the blocks came apart. If all of them did, the cracks would meet in stars.
-    if wall.luck > CRACKED || wall.far > 0.12 { return (0.0, none) }
+    if wall.far > 0.12 { return (0.0, none) }
     let e: f32 = 0.02
     let way = v3(blocks(q.add(v3(e, 0.0, 0.0))).sub(here).dot(wall.way), blocks(q.add(v3(0.0, e, 0.0))).sub(here).dot(wall.way), blocks(q.add(v3(0.0, 0.0, e))).sub(here).dot(wall.way)).mul(1.0 / e)
     // Along the surface. One that lies nearly along a crack would show it as a wide stain.
     let along = way.sub(n.mul(way.dot(n)))
     let run = along.len()
-    let open = b.open * ramp_up(run, 0.25, 0.55) * ramp_up(wall.room, 0.01, 0.07)
+    let open = b.open * ramp_up(run, 0.25, 0.55)
     if open <= 0.0 { return (0.0, none) }
     // It gets thinner toward its end.
-    let wide = CRACK_WIDE * (0.35 + 0.65 * b.open)
+    let wide = CRACK_WIDE * (0.5 + 0.5 * b.open)
     let far = wall.far / run
     let deep = (1.0 - ramp_up(far, 0.006, wide)) * open
     let next = (1.0 - ramp_up(far + e, 0.006, wide)) * open
@@ -184,10 +181,9 @@ fn grit(q: V3, n: V3, seed: u32) -> Grit {
     Grit { layer, grain, crack, slope: v3(steps[0], steps[1], steps[2]).add(edge.mul(0.9)) }
 }
 
-/// The nearest wall between two blocks: how far it is, how far the next one is behind it, which way it faces,
-/// and its own random number.
+/// The nearest wall between two blocks: how far it is, and which way it faces.
 @derive(Copy)
-struct Wall { far: f32, room: f32, way: V3, luck: f32 }
+struct Wall { far: f32, way: V3 }
 
 /// Space parted into blocks.
 fn split(p: V3, freq: f32, seed: u32) -> Wall {
@@ -195,10 +191,8 @@ fn split(p: V3, freq: f32, seed: u32) -> Wall {
     let home = v3(q.x.floor(), q.y.floor(), q.z.floor())
     let best: f32 = 100.0
     let next: f32 = 100.0
-    let third: f32 = 100.0
     let a = home
     let b = home
-    let (one, two) = (0u32, 0u32)
     for k in [-1.0f32, 0.0, 1.0] {
         for j in [-1.0f32, 0.0, 1.0] {
             for i in [-1.0f32, 0.0, 1.0] {
@@ -207,13 +201,13 @@ fn split(p: V3, freq: f32, seed: u32) -> Wall {
                 let seat = at.add(v3(unit_of(h), unit_of(stir(h, 1)), unit_of(stir(h, 2))))
                 let way = seat.sub(q)
                 let d = way.dot(way)
-                if d < best { third = next; next = best; b = a; two = one; best = d; a = seat; one = h } else if d < next { third = next; next = d; b = seat; two = h } else if d < third { third = d }
+                if d < best { next = best; b = a; best = d; a = seat } else if d < next { next = d; b = seat }
             }
         }
     }
     let way = b.sub(a)
     let len = way.len().max(0.001)
-    Wall { far: (next - best) * 0.5 / len / freq, room: third - next, way: way.mul(1.0 / len), luck: unit_of(stir(seed, one ^ two)) }
+    Wall { far: (next - best) * 0.5 / len / freq, way: way.mul(1.0 / len) }
 }
 
 /// Broken pieces: the random number of the one around a point, and how far the next one is.
@@ -487,7 +481,7 @@ pub fn Scene.paint_at(s: Scene, p: Prim, b: Solid, at: V3, n: V3, ao: f32, edge:
     if c.look == .Rock {
         // Large warm patches, where iron is in the rock.
         hue = mix_hue(hue, v3(hue.x * 1.05, hue.y * 0.98, hue.z * 0.86), ramp_up(cloudy(q, 0.8, stir(seed, 66)), 0.46, 0.70))
-        hue = mix_hue(hue, CRACK, rock.crack * 0.8)
+        hue = mix_hue(hue, CRACK, rock.crack * 0.9)
         face = p.spot.turn(p.spot.unturn(n).add(rock.slope.mul(0.05 * (0.4 + c.rough)))).unit()
     }
     if c.age > 0.0 && c.look != .Stained { hue = c.weather(hue, w, n, edge) }
