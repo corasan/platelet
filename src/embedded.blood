@@ -1482,6 +1482,7 @@ sin cos (degrees) abs min max mix(a, b, t) clamp floor round sqrt smooth noise u
 `expect height=60,70` complains when the size in pixels is off. `views 8` or `views 4` for the sides.
 `finish soft|inked|relight` when it should differ from the style. `floats` for things in the air.
 `shadow no`. `use other` takes in another file. A new style: `platelet learn mygame art/*.png`.
+`platelet palette forest --out palette.json` writes the ramps for a game that shades its own 3D models.
 
 ## Into the game
     platelet export lamp.platelet --to godot --out res/lamp      SpriteFrames, normal map, scene, script

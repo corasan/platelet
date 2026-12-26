@@ -14,6 +14,7 @@ const HELP: str = r##"platelet draws pixel art from small text files.
   platelet gif FILE            an animation to show to somebody (--pose, --dir, --zoom)
   platelet check FILE...       only the defects, no picture
   platelet export FILE --to godot|atlas|relight|png --out FOLDER
+  platelet palette STYLE       the colors of a style as JSON, for a game that shades its own 3D models (--out)
   platelet learn NAME PNG...   makes a style file from pictures of a game
   platelet new NAME            a file to start from (--style, --kind prop|person|building|tree|effect)
   platelet guide [NAME]        the whole language on one page, or one style or kit
@@ -43,7 +44,7 @@ pub fn main() -> u8 needs { std.sys.Stdio, std.sys.Fs, std.sys.Env } {
     }
 }
 
-const COMMANDS: str = "look gif check export learn new guide mcp version help"
+const COMMANDS: str = "look gif check export palette learn new guide mcp version help"
 
 pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { Oops } {
     if args.len() == 0 { return Answer { text: HELP, pictures: [] } }
@@ -53,6 +54,7 @@ pub fn run(args: [str]) -> Answer needs { std.sys.Fs, std.tasks.Tasks } fails { 
         "export" => export(o)?,
         "gif" => gif(o)?,
         "check" => check(o)?,
+        "palette" => palette(o)?,
         "learn" => learn(o)?,
         "new" => new_file(o)?,
         "help" | "--help" | "-h" => Answer { text: HELP, pictures: [] },

@@ -255,6 +255,21 @@ test "a rock has ledges, and loose stones and grass lie at its foot in every sty
     }
 }
 
+test "a game can read the ramps of a style, six colors each and in the order of the file" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("duo.platelet", "name duo\nramp ink #010203\nramp sky #000000 #111111 #222222 #333333 #444444 #abcdef\nground sky step=1\n")
+        assert say("palette duo --out p.json").contains("2 ramps")
+        let j = Json.read(read_text("p.json") ?? "")?
+        let .Some(ramps) = j.get(j.root(), "ramps") else { assert false; return }
+        assert j.nodes[ramps].keys == ["ink", "sky"]
+        for name in ["ink", "sky"] {
+            let .Some(row) = j.get(ramps, name) else { assert false; return }
+            assert j.nodes[row].kids.len() == 6
+            if name == "sky" { assert j.nodes[j.nodes[row].kids[5]].text == "#abcdef" }
+        }
+    }
+}
+
 test "the program carries the same styles, kits and guide as the folders" {
     provide { std.sys.Host } {
         for b in built_in() {

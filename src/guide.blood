@@ -45,3 +45,19 @@ pub fn guide(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
     text.push("\npicture: $out\n")
     Answer { text: move text, pictures: [out.clone()] }
 }
+
+/// The ramps of a style as JSON, dark to light and in the order of the file. Every ramp gets six colors.
+pub fn palette(o: Options) -> Answer needs { std.sys.Fs } fails { Oops } {
+    if o.files.len() != 1 { fail wrong("write it like: platelet palette forest --out palette.json") }
+    let name = base_name(o.files[0])
+    let code = load_text("palette", "style $name\n")?
+    let style = build(code.code, Ask { sets: [] })?.style
+    let rows: Vec<str> = []
+    for i in 0..style.ramps.len() {
+        let colors: Vec<str> = [json_quote(hex6(style.color(i.to_u32(), k.to_f32()))) for k in 0..6u32]
+        rows.push("    ${json_quote(style.ramps[i].name)}: [${std.text.join(colors, ", ")}]")
+    }
+    let out = if o.out.is_empty() { "out/$name.palette.json" } else { o.out.clone() }
+    let _ = save(out, bytes_of("{\n  \"style\": ${json_quote(name)},\n  \"ramps\": {\n${std.text.join(rows, ",\n")}\n  }\n}\n"))?
+    Answer { text: "$out: ${rows.len()} ramps of 6 colors\n", pictures: [] }
+}
