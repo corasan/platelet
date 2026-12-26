@@ -1,0 +1,62 @@
+# The parts of the mark. Everything is measured in pixels of a 80 by 80 tile: x to the right, y up, (0, 0) in the middle.
+# Glow paints ignore the sun, so a shape is one flat color.
+paint body = glow color=ember base=3 span=0 rough=0
+paint light = glow color=amber base=3 span=0 rough=0
+paint night = glow color=void base=3 span=0 rough=0
+
+def spot(p, near) = (near, -p.x, p.y)
+
+# A piece cut from paper, by its corners.
+def cutout(path, near=0, paint=body) { plate at=(near, 0, 0) path=path thick=1 turn=(0, 0, 180) paint=paint }
+# A thick strip through all points.
+def strip(path, r=2.6, near=0, paint=body) {
+  for i in 0..len(path) - 1 { rod from=spot(path[i], near) to=spot(path[i + 1], near) r=r paint=paint }
+}
+# The dark gap around a piece that lies on top of others.
+def gap(path, r=2, near=0) {
+  cutout path near=near paint=night
+  strip path r=r near=near paint=night
+  strip [path[0], path[len(path) - 1]] r=r near=near paint=night
+}
+
+# Cut by hand: no two sides are the same.
+let heart_ = [(.5, 4.6), (3.6, 10.6), (7, 13.1), (11, 12.8), (14.8, 9.4), (16, 4.5), (14.5, -1), (8.5, -8), (1.6, -14.4), (-.6, -14.4), (-7.5, -8.5), (-14.2, -1.5), (-16, 3.6), (-15.4, 8.6), (-11.5, 13), (-7, 13.5), (-3, 11)]
+let bail_ = [(-4.6, -8), (-4, -3.4), (0, -.6), (4, -3.4), (4.6, -8)]
+let cap_ = [(-3, -6.4), (3, -6.4), (6.6, -9.8), (-6.6, -9.8)]
+let glass_ = [(-4.6, -9.6), (4.6, -9.6), (6.8, -12.6), (6.4, -16.4), (4.4, -19), (-4.4, -19), (-6.4, -16.4), (-6.8, -12.6)]
+let foot_ = [(-5, -18.6), (5, -18.6), (5.4, -21.6), (-5.4, -21.6)]
+let hull_ = [(-4, -3.4), (0, -.6), (4, -3.4), (6.8, -9.8), (6.8, -16.4), (5.4, -21.6), (-5.4, -21.6), (-6.8, -16.4), (-6.8, -9.8)]
+
+# lean tips it to the front, in degrees.
+def heart(x, y, lean) {
+  place at=(0, -x, y) turn=(lean, 0, 0) {
+    part space { gap heart_ near=3 }
+    part heart { cutout heart_ near=5 }
+  }
+}
+# An eye stays upright on the grid, or it would turn to crumbs. (x, y) is its upper left corner. The lid is lower in front,
+# which makes the look determined. All sizes are even, and so are the places on the tile, so that half the size stays clean.
+def eye(x, y) {
+  part eye {
+    box at=(8, -x - 1, y - 3) size=(1, 2, 6) paint=night
+    box at=(8, -x - 3, y - 4) size=(1, 2, 4) paint=night
+  }
+}
+# It hangs from (x, y). swing is how far it flies out to the front.
+def lantern(x, y, swing, scale=1) {
+  place at=(0, -x, y) turn=(-swing, 0, 0) scale=scale {
+    part air { gap hull_ r=1.8 near=9 }
+    part frame {
+      strip bail_ r=1.2 near=11
+      cutout cap_ near=11
+      cutout foot_ near=11
+    }
+    part flame { cutout glass_ near=13 paint=light }
+  }
+}
+def limb(path, r=2.8) { part limb { strip path r=r } }
+# The hand holds the lantern, so it lies in front of all. rim is a dark gap, for a hand in front of the heart.
+def hand(x, y, r=3, rim=0) {
+  if rim > 0 { part ring_ { ball at=(12, -x, y) r=(1, r + rim, r + rim) paint=night } }
+  part hand { ball at=(16, -x, y) r=(1, r, r) paint=body }
+}

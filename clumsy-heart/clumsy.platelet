@@ -1,0 +1,12 @@
+# Three flat colors. Every ramp holds one color six times, so light and outlines can't add a fourth.
+name clumsy
+scale 100
+camera tilt=30 turn=45
+sun (-.5, .42, .62)
+person 1
+finish soft
+dither 0
+
+ramp ember #c03224 #c03224 #c03224 #c03224 #c03224 #c03224
+ramp amber #ffb03a #ffb03a #ffb03a #ffb03a #ffb03a #ffb03a
+ramp void #1a1023 #1a1023 #1a1023 #1a1023 #1a1023 #1a1023

@@ -1,0 +1,76 @@
+style clumsy
+use heart_kit
+floats
+shadow no
+views 1
+
+let size = 80
+def tile(x, y) { part sky { box at=(-20, -x, y) size=(2, size, size) paint=night } }
+
+def trip() {
+  limb [(-6, -4), (-5, -19), (0, -20)]
+  limb [(-12, -3), (-23, -5), (-26, 1)]
+  heart (-7.25) 5.25 26
+  eye (-12) (6)
+  eye (-4) (4)
+  limb [(2, 2), (13, 8)]
+  lantern 15.25 8.25 46 scale=.92
+  hand 14 8
+}
+def dive() {
+  limb [(-12, 9), (-22, 10), (-26, 15)]
+  limb [(-15, -9), (-22, -11), (-26, -7)]
+  heart (-7) (-0.75) 79
+  eye (-15) (3)
+  eye (-9) (1)
+  limb [(-2, 9), (12, 11)]
+  lantern 13.25 10 67 scale=.92
+  hand 12 11
+}
+def lunge() {
+  limb [(-4, -4), (7, -11), (7, -19), (12, -19)]
+  limb [(-10, -4), (-21, -16), (-25, -13)]
+  heart (-6.5) 6.25 15
+  eye (-10) (8)
+  eye (-2) (6)
+  limb [(4, 11), (15, 20)]
+  lantern 17 19.25 19 scale=.92
+  hand 14.6 19 r=4
+}
+def guard() {
+  limb [(-10, -4), (-23, -7), (-27, -1)]
+  heart (-6.75) 4 20
+  eye (-11) (6)
+  eye (-3) (4)
+  lantern 13.75 4 18 scale=1.25
+  hand 12 5 r=3.6 rim=1.8
+}
+def hop() {
+  limb [(-9, -12), (-9, -25), (-4, -26)]
+  limb [(-8, -10), (-21, -13), (-25, -7)]
+  heart (-5.5) (-2.25) 19
+  eye (-9) (-1)
+  eye (-1) (-3)
+  limb [(4, 0), (10, 13)]
+  lantern 11.75 14.25 95 scale=.92
+  hand 10 14
+}
+def topple() {
+  limb [(-8, 8), (-4, 17), (3, 20), (13, 19)]
+  heart (-6) (-4.25) 24
+  eye (-9) (-3)
+  eye (-1) (-5)
+  lantern 15 18.75 16 scale=.92
+  hand 13 19
+}
+
+# The camera looks down from a corner. This turns the sheet to face it. Small shifts put every mark in the middle of its tile.
+place turn=(0, -30, 45) scale=.01 {
+  for i in 0..3 { for j in 0..2 { tile ((i - 1) * size) ((.5 - j) * size) } }
+  place at=(0, 82, 40) { trip }
+  place at=(0, 1, 39) { dive }
+  place at=(0, -80, 40) { lunge }
+  place at=(0, 79, -38) { guard }
+  place at=(0, 1, -37) { hop }
+  place at=(0, -77, -43) { topple }
+}
