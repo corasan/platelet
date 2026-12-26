@@ -1,7 +1,7 @@
 /// Made by tools/embed.blood from styles/, kits/, docs/guide.md, the skill and package.blood. Don't change it by hand.
 namespace platelet
 
-pub const VERSION: str = "0.2.0"
+pub const VERSION: str = "0.3.0"
 
 pub struct Built { name: str, text: str }
 
