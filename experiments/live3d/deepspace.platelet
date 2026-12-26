@@ -1,0 +1,32 @@
+# Hard sunlight in the dark: a warm white hull, blue shadows, hot engines.
+# The Blender scripts name their materials after these ramps, and the game snaps light to their steps.
+name deepspace
+scale 10
+camera tilt=30 turn=45
+sun (-.55, .35, .6)
+person .18
+tile (14.14, 7.07, 8.66)
+fps 15
+finish soft
+dither .2
+
+ramp ink #03040a #04050c #05060e #070812 #0a0b17 #0e101e
+ramp void #05060e #090c1b #101329 #1a1c3c #292851 #3f376a
+ramp hull #141624 #2f344b #596077 #8f949f #c4c2bd #f3ecda
+ramp plate #0c101c #1c243a #323e59 #4d5f7d #7188a1 #a6bbc8
+ramp coal #07080e #12141e #20232f #323746 #4b5263 #717a89
+ramp rust #1f0b16 #4c1722 #8a272b #c44430 #ec783c #fbb765
+ramp gold #1e1011 #4a281c #824e24 #ba7f30 #e4b54e #fbe798
+ramp solar #090b1f #131b48 #1f337a #3157ab #528bd2 #a1cdef
+ramp glass #06141d #0d2f3f #155462 #288b8d #60c7b6 #c8f7df
+ramp dusk #150d22 #351d3a #6a344d #a65b52 #d9976a #f6d9a4
+ramp plasma #0c2d58 #13609b #22a1d6 #5ad8f0 #b2f6fb #f6ffff
+ramp fire #3f101d #8f2521 #d85320 #f99735 #ffd55b #fffad2
+ramp lamp #4c2613 #934d18 #dd8e2e #fac65d #ffe99e #fffce3
+ramp alarm #3c0917 #821024 #d62136 #ff514d #ff9d83 #ffe6d4
+
+# What the warm light of a fire and the cold light of an engine make of any surface.
+ramp ember #1b0e17 #4a222c #8f4331 #d07742 #f6b062 #ffe8ac
+ramp frost #0c1429 #16335e #25689f #3ea8d0 #8fe2ee #e9feff
+
+ground void step=1
