@@ -151,8 +151,8 @@ jobs:
       - name: Draw
         run: |
           for f in examples/*.platelet; do platelet export "$f" --to png --out "drawn/$(basename "$f" .platelet)"; done
-          # On Windows, shasum puts a * before each name.
-          find drawn -name '*.png' | LC_ALL=C sort | xargs shasum -a 256 | tr -d '*' > pixels.txt
+          # On Windows, shasum writes a * where the others write a second space.
+          find drawn -name '*.png' | LC_ALL=C sort | xargs shasum -a 256 | sed 's/ [*]/  /' > pixels.txt
           wc -l pixels.txt
       - uses: actions/upload-artifact@v7
         with:
