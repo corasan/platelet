@@ -97,7 +97,7 @@ fn call_tool(j: Json, name: str, args: u64) -> Answer needs { std.sys.Fs, std.ta
     if j.word(args, "text") is .Some(t) {
         if list.len() != 2 { fail wrong("text needs exactly one file") }
         if !list[1].ends_with(".platelet") { fail wrong("I only write files that end with .platelet") }
-        let _ = save(list[1], bytes_of(t))?
+        let _ = save(plain_path(list[1]), bytes_of(t))?
     }
     if j.word(args, "set") is .Some(v) { for w in words_of(v) { list.push("--set"); list.push(w.clone()) } }
     for key in ["pose", "dir", "vary", "seeds", "zoom", "with", "like", "near", "to", "out"] {

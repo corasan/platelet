@@ -76,7 +76,7 @@ fn sides_of(text: str, of: str) -> (str, str) fails { Oops } {
     fail wrong("$of needs name=value, not '$text'")
 }
 
-fn read_options(args: [str]) -> Options fails { Oops } {
+fn read_options(args: [str]) -> Options needs { std.sys.Fs } fails { Oops } {
     let o = Options.new()
     let i: u64 = 0
     while i < args.len() {
@@ -116,5 +116,6 @@ fn read_options(args: [str]) -> Options fails { Oops } {
             _ => o.kind = move v,
         }
     }
+    if on_windows() { o.settle() }
     o
 }

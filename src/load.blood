@@ -29,7 +29,14 @@ pub fn base_name(path: str) -> str {
 
 pub fn read_text(path: str) -> Option<str> needs { std.sys.Fs } {
     let bytes = std.sys.Fs.read(path) catch { _ => return .None }
-    match try std.bytes.to_str(bytes) { .Ok(s) => .Some(s), .Err(_) => .None }
+    text_in(bytes)
+}
+
+/// None when it is not UTF-8. Some editors on Windows put a mark in front, which isn't part of the text.
+fn text_in(bytes: [u8]) -> Option<str> {
+    let marked = bytes.len() >= 3 && bytes[0] == 239 && bytes[1] == 187 && bytes[2] == 191
+    let from: u64 = if marked { 3 } else { 0 }
+    match try std.bytes.to_str(bytes[from..bytes.len()]) { .Ok(s) => .Some(s), .Err(_) => .None }
 }
 
 pub fn built_text(name: str) -> Option<str> {
@@ -78,7 +85,8 @@ fn Loaded.pull(mut l: Loaded, path: str, text: str) needs { std.sys.Fs } fails {
 
 /// Reads a file with everything it needs in front of it.
 pub fn load(path: str) -> Loaded needs { std.sys.Fs } fails { Oops } {
-    let .Some(text) = read_text(path) else { fail Oops { file: path.clone(), line: 0, msg: "I can't read this file" } }
+    let bytes = std.sys.Fs.read(path) catch { _ => fail Oops { file: path.clone(), line: 0, msg: "I can't read this file" } }
+    let .Some(text) = text_in(bytes) else { fail Oops { file: path.clone(), line: 0, msg: "this file is not UTF-8 text. Save it again as UTF-8" } }
     load_text(path, text)?
 }
 

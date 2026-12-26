@@ -27,18 +27,27 @@ It has no dependencies, needs no graphics card, and is a single file of about 2 
 
 ## Install
 
+On Linux (Intel, AMD and ARM), and on Macs with an Apple chip and macOS 15 or later:
+
 ```
 curl -fsSL https://raw.githubusercontent.com/corasan/platelet/main/install.sh | sh
 ```
 
-This puts one file into `~/.local/bin`, for Linux (Intel, AMD and ARM) and for Macs with an Apple chip and macOS 15 or later.
-It checks the download against its checksum first. Run it again to update. On Windows, use it inside WSL. You can also take a
+On Windows 10 and 11, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/corasan/platelet/main/install.ps1 | iex
+```
+
+This puts one file into `~/.local/bin`, or on Windows into `%LOCALAPPDATA%\Programs\platelet`, which it also adds to your Path.
+It checks the download against its checksum first. Run it again to update. You can also take a
 file from the [releases](https://github.com/corasan/platelet/releases) by hand.
 
 Agents can use it in two ways:
 
 - **As a command.** Save the instructions for the agent into your game:
-  `mkdir -p .claude/skills/platelet && platelet guide skill > .claude/skills/platelet/SKILL.md`
+  `mkdir -p .claude/skills/platelet && platelet guide skill > .claude/skills/platelet/SKILL.md`,
+  or in PowerShell `mkdir .claude\skills\platelet; platelet guide skill | Set-Content -Encoding ascii .claude\skills\platelet\SKILL.md`
 - **As an MCP server.** The pictures then come back inside the answer, and one call writes the file and shows it:
   `{"mcpServers": {"platelet": {"command": "platelet", "args": ["mcp"]}}}`
 
@@ -129,6 +138,9 @@ curl -fsSL https://blood-lang.org/install.sh -o install-blood.sh && sh install-b
 blood test
 ./build/platelet check examples/*.platelet
 ```
+
+On Windows, install the C++ Build Tools of Visual Studio and LLVM, install Blood with its
+[PowerShell script](https://blood-lang.org/install.ps1) and `-Version 0.0.22`, and run the rest in Git Bash.
 
 GitHub builds and tests every push. For a release, raise the version in `package.blood`, run `tools/build.sh`, and make a
 [release](https://github.com/corasan/platelet/releases/new) with that version as the tag, such as `v0.1.0`. GitHub then adds the

@@ -3,7 +3,7 @@ namespace platelet
 
 const LAMP: str = "style forest\nparam tall = .9\npart post { box on=(0, 0, 0) size=(.1, .1, tall) paint=wood }\npart top { ball at=(0, 0, tall) r=.12 paint=glowglass }\n"
 
-fn put(path: str, text: str) needs { std.sys.Fs } { std.sys.Fs.write(path, bytes_of(text)) catch { _ => assert false } }
+fn put(path: str, text: str) needs { std.sys.Fs } { let _ = save(path, bytes_of(text)) catch { _ => { assert false; false } } }
 
 /// What a command says, or its error in the way that the user sees it.
 fn say(words: str) -> str needs { std.sys.Fs, std.tasks.Tasks } {
@@ -380,6 +380,39 @@ test "a wrong word or number for metal and for around is explained" {
             assert said.contains("a.platelet:2: ")
             assert said.contains(hint)
         }
+    }
+}
+
+test "files that editors on Windows write can be read" {
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("lines.platelet", "\u{feff}style plain\r\nbox on=0,0,0 size=.4 paint=red\r\n")
+        assert say("look lines.platelet").contains("sheet: ")
+        std.sys.Fs.write("wide.platelet", [255, 254, 115, 0]) catch { _ => assert false }
+        assert say("look wide.platelet").contains("wide.platelet:0: this file is not UTF-8 text")
+    }
+}
+
+test "a pattern finds the files that a shell would find" {
+    assert fits("tent.platelet", "*.platelet") && fits("Tent.PLATELET", "t?nt.plate*") && fits("a.b.png", "*.png") && fits("x", "*x*")
+    assert !fits("tent.png", "*.platelet") && !fits("tent", "tent?") && !fits("", "?")
+    provide { std.sys.MemFs } {
+        for name in ["art/b.platelet", "art/a.platelet", "art/a.png"] { put(name, "style plain\n") }
+        assert std.text.join(spread("art/*.platelet"), " ") == "art/a.platelet art/b.platelet"
+        assert std.text.join(spread("art/*.gif"), " ") == "art/*.gif"
+        assert std.text.join(spread("none/*"), " ") == "none/*"
+    }
+}
+
+test "Windows paths work on Windows" {
+    if !on_windows() { return }
+    provide { std.tasks.PoolTasks, std.sys.MemFs } {
+        put("art/styles/mine.platelet", built_text("styles/plain") ?? "")
+        put("art/a.platelet", "style mine\nbox on=0,0,0 size=.4 paint=red\n")
+        put("art/b.platelet", "style plain\nbox on=0,0,0 size=.4 paint=red\n")
+        assert say("look art\\b.platelet").contains("sheet: out/b.look.png")
+        assert say("check art\\*.platelet").contains("2 files checked")
+        assert say("export art\\b.platelet --to godot --out game\\art\\").contains("in game/art")
+        assert (read_text("game/art/b.tres") ?? "").contains("res://game/art/b.png")
     }
 }
 

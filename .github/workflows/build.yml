@@ -25,6 +25,10 @@ env:
   BLOOD_CPU: generic
   TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   build:
     name: build ${{ matrix.name }}
@@ -41,8 +45,11 @@ jobs:
           - { name: linux-arm64, on: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           # No Intel Macs: with Blood 0.0.22 the program starts there, but can't make a folder.
           - { name: macos-arm64, on: macos-15, target: "" }
+          # Windows on ARM runs this one too.
+          - { name: windows-x64, on: windows-2025, target: "" }
     steps:
       - name: A home folder of its own, so that nothing is left on the machine
+        if: runner.os != 'Windows'
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
@@ -53,7 +60,15 @@ jobs:
         if: env.TAG != ''
         run: |
           grep -q "version: \"${TAG#v}\"" package.blood
+      - name: Install Blood on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Invoke-WebRequest https://blood-lang.org/install.ps1 -OutFile "$env:RUNNER_TEMP\install-blood.ps1"
+          & "$env:RUNNER_TEMP\install-blood.ps1" -Version $env:BLOOD_VERSION
+          "$env:LOCALAPPDATA\Programs\Blood\bin", "$env:ProgramFiles\LLVM\bin" >> $env:GITHUB_PATH
       - name: Install Blood
+        if: runner.os != 'Windows'
         run: |
           curl -fsSL https://blood-lang.org/install.sh -o "$RUNNER_TEMP/install-blood.sh"
           sh "$RUNNER_TEMP/install-blood.sh" --version "$BLOOD_VERSION"
@@ -62,6 +77,11 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update -q && sudo apt-get install -y -q musl-dev
       - run: tools/build.sh ${{ matrix.target }}
+      - name: The program may only need what every Windows has
+        if: runner.os == 'Windows'
+        run: |
+          llvm-objdump -p build/platelet.exe | grep 'DLL Name'
+          ! llvm-objdump -p build/platelet.exe | grep -i 'DLL Name: \(vcruntime\|msvcp\)'
       - name: The packed styles, kits and guide have to be committed
         run: git diff --exit-code
       - run: blood test
@@ -69,7 +89,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         with:
           name: platelet-${{ matrix.name }}
-          path: dist/*.tar.gz
+          path: dist/platelet-*
           if-no-files-found: error
 
   # Installs each download like a user does, on a machine without Blood, and draws with it.
@@ -85,8 +105,10 @@ jobs:
           - { name: linux-x64, on: ubuntu-22.04 }
           - { name: linux-arm64, on: ubuntu-22.04-arm }
           - { name: macos-arm64, on: macos-15 }
+          - { name: windows-x64, on: windows-2022 }
     steps:
       - name: A home folder of its own, so that nothing is left on the machine
+        if: runner.os != 'Windows'
         run: |
           mkdir -p "$RUNNER_TEMP/home"
           echo "HOME=$RUNNER_TEMP/home" >> "$GITHUB_ENV"
@@ -97,16 +119,40 @@ jobs:
         with:
           name: platelet-${{ matrix.name }}
           path: dist
-      - name: Install
+      - name: Git for Windows has shasum, but not in its path
+        if: runner.os == 'Windows'
+        run: cygpath -w /usr/bin/core_perl >> "$GITHUB_PATH"
+      - run: cd dist && shasum -a 256 platelet-* > SHA256SUMS
+      # The older PowerShell, because every Windows has it. The second time is an update.
+      - name: Install on Windows
+        if: runner.os == 'Windows'
+        shell: powershell
         run: |
-          (cd dist && shasum -a 256 *.tar.gz > SHA256SUMS)
+          $env:PLATELET_FROM = "file:///$PWD/dist"
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          $path = [Environment]::GetEnvironmentVariable('Path', 'User') -split ';'
+          if (@($path -eq "$env:LOCALAPPDATA\Programs\platelet").Count -ne 1) { throw "not once in the Path: $path" }
+          "$env:LOCALAPPDATA\Programs\platelet" | Out-File $env:GITHUB_PATH -Encoding utf8 -Append
+      - name: Windows paths
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          platelet check examples\t*.platelet
+          if ($LASTEXITCODE) { exit 1 }
+          platelet look .\examples\tent.platelet --out "$env:RUNNER_TEMP\a new folder\tent.png"
+          if (-not (Test-Path "$env:RUNNER_TEMP\a new folder\tent.png")) { exit 1 }
+      - name: Install
+        if: runner.os != 'Windows'
+        run: |
           PLATELET_FROM="file://$PWD/dist" sh install.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       - run: platelet check examples/*.platelet
       - name: Draw
         run: |
           for f in examples/*.platelet; do platelet export "$f" --to png --out "drawn/$(basename "$f" .platelet)"; done
-          find drawn -name '*.png' | LC_ALL=C sort | xargs shasum -a 256 > pixels.txt
+          # On Windows, shasum puts a * before each name.
+          find drawn -name '*.png' | LC_ALL=C sort | xargs shasum -a 256 | tr -d '*' > pixels.txt
           wc -l pixels.txt
       - uses: actions/upload-artifact@v7
         with:
@@ -144,7 +190,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           cd dist
-          sha256sum *.tar.gz > SHA256SUMS
+          sha256sum platelet-* > SHA256SUMS
           cat SHA256SUMS
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --verify-tag --title "platelet ${TAG#v}" --generate-notes
-          gh release upload "$TAG" *.tar.gz SHA256SUMS --clobber
+          gh release upload "$TAG" platelet-* SHA256SUMS --clobber
