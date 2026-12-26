@@ -82,6 +82,15 @@ pub struct Paint {
     age: f32,
     /// How much its stones, shingles or boards differ in color, from 0 to 1. Only in games that light their sprites themselves.
     vary: f32,
+    /// How it sends light back, all from 0 to 1. Only in games that light their sprites themselves.
+    /// 0 is a coat of paint, 1 is bare metal.
+    metal: f32 = 0.0,
+    /// 0 is matte, 1 is a mirror.
+    gloss: f32 = 0.0,
+    /// Fine level lines, which stretch the light.
+    brush: f32 = 0.0,
+    /// How uneven the sheet is.
+    dent: f32 = 0.0,
 }
 
 /// Something that somebody could carry away, or that turns: a barrel, a mill wheel. Nothing may run into it.
@@ -178,6 +187,8 @@ pub struct Style {
     /// When it has colors, no other color may be used.
     palette: Vec<u32>,
     finish: Finish = .Soft,
+    /// What metal and glass mirror.
+    around: Around = DAY,
     dither: f32 = 0.35,
     ground: u32 = 0,
     ground_step: f32 = 2.0,

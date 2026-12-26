@@ -16,6 +16,8 @@ description: Draw or change pixel art for a game (props, people, buildings, tree
    For a building, follow "Detail" in `platelet guide`, and don't stop while a wall or a roof is still bare.
    Then put it beside art of the game that has the same kind and size: `platelet look NAME.platelet --like art/cottage.png`.
    Work on the red squares and on every line that doesn't say "alike", unless the difference is what you want.
+   Bare metal and glass: `metal=1 gloss=.7 brush=.4 dent=.9` in a `paint`, and `around space` (or `day`, `hall`) for what they
+   mirror. If it looks like plaster or stone, `metal` is missing or the plates don't lean. If it looks like a new car, lower `gloss`.
 4. Put everything that could be carried away or that turns into `loose { }`, so that platelet tells you what runs into it. Let walls end inside of their roof: platelet also tells you where light falls through between two parts.
    Fix every line that begins with `-` or a number in brackets. The numbers are drawn at their spot in the picture.
    Then look for what no check knows. Go over all sides with `--dir` and `--near PART`, and ask of every rope, pole,

@@ -14,12 +14,12 @@ const BAND: i32 = 16
 
 /// What was gathered for one pixel.
 @derive(Copy)
-struct Cell4 { px: Px, sun: V3, sky: V3, lamp: f32 }
+struct Cell4 { px: Px, sun: V3, sky: V3, lamp: f32, polish: Polish }
 
 /// A sky light: where it is, and what it sees.
 struct SkyLight { to: V3, map: SunMap }
 
-struct Rig { sun: SunMap, sky: Vec<SkyLight>, down: Vec<V3>, hues: Vec<V3>, near: Vec<Vec<u32>> }
+struct Rig { around: Around, sun: SunMap, sky: Vec<SkyLight>, down: Vec<V3>, hues: Vec<V3>, near: Vec<Vec<u32>> }
 
 /// The color of trodden ground, which throws light back up.
 const GROUND: V3 = V3 { x: 0.147, y: 0.117, z: 0.065 }
@@ -67,7 +67,7 @@ fn Scene.rig(s: Scene, layer: u32) -> Rig needs { std.tasks.Tasks } {
         }
         near.push(move list)
     }
-    Rig { sun: move sun_map, sky: move sky, down: [v3(w.x, w.y, 0.0 - w.z) for w in ways], hues: move hues, near: move near }
+    Rig { around: s.style.around.by_day(), sun: move sun_map, sky: move sky, down: [v3(w.x, w.y, 0.0 - w.z) for w in ways], hues: move hues, near: move near }
 }
 
 const LAMP_REACH: f32 = 7.0
@@ -117,8 +117,8 @@ fn Scene.lamplight(s: Scene, rig: Rig, p: V3, n: V3, mut near: Vec<u32>) -> f32 
     sum
 }
 
-/// Light on one sample: of the sun with what the ground sends back, and of the sky.
-fn Scene.gather(s: Scene, rig: Rig, p: V3, n: V3, ao: f32, turn: u64, leaf: bool) -> (V3, V3) {
+/// Light on one sample: of the sun with what the ground sends back, of the sky, and how much of the sun comes straight.
+fn Scene.gather(s: Scene, rig: Rig, p: V3, n: V3, ao: f32, turn: u64, leaf: bool) -> (V3, V3, f32) {
     let to = rig.sun.cam.toward
     let room: f32 = if leaf { 0.10 } else { 0.05 }
     let facing = if leaf { n.dot(to).abs() * 0.8 } else { n.dot(to) }
@@ -156,7 +156,7 @@ fn Scene.gather(s: Scene, rig: Rig, p: V3, n: V3, ao: f32, turn: u64, leaf: bool
     let f = 1.0 / all.max(0.001)
     // The maps don't see hollows smaller than a hand.
     let hollow = 0.35 + 0.65 * ao
-    (v3(direct, direct, direct).add(warm.mul(f * hollow)), cool.mul(f * hollow))
+    (v3(direct, direct, direct).add(warm.mul(f * hollow)), cool.mul(f * hollow), direct)
 }
 
 /// Nothing is in the way.
@@ -176,7 +176,7 @@ fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks
     let rig = s.rig(layer)
     let shade = if s.shadow && !s.floats { s.ground_shadow(rig.sun, cam) } else { Shade { w: 0, h: 0, ax: 0, ay: 0, on: [] } }
     let floor = s.floor_light(rig, f, cam)
-    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], floor: move floor, lost: [] }
+    let shot = Shot { frame: move f, argb: [], shade: move shade, sun: [], sky: [], lamp: [], polish: [], floor: move floor, lost: [] }
     let w = shot.frame.w.to_i32()
     let h = shot.frame.h.to_i32()
     let ax = shot.frame.ax
@@ -190,6 +190,7 @@ fn Scene.photograph(s: Scene, cam: Camera, layer: u32) -> Shot needs { std.tasks
             shot.sun.push(c.sun)
             shot.sky.push(c.sky)
             shot.lamp.push(c.lamp)
+            shot.polish.push(c.polish)
             i += 1
         }
     }
@@ -284,13 +285,13 @@ fn Scene.band(s: Scene, rig: Rig, cam: Camera, layer: u32, w: i32, h: i32, ax: i
     s.big_leaves(mut f, fine, layer)
     let out: Vec<Cell4> = []
     let near: Vec<u32> = []
-    for y in 0..h { for x in 0..w { out.push(s.develop_pixel(rig, f, x, y, mut near)) } }
+    for y in 0..h { for x in 0..w { out.push(s.develop_pixel(rig, f, cam.toward, x, y, mut near)) } }
     out
 }
 
 /// Draws 16 samples together. A pixel is there when half of them are, or a third of them for a rope:
 /// where it passes between two pixels it covers neither by half, and would fall apart into dashes.
-fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: Vec<u32>) -> Cell4 {
+fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, viewer: V3, x: i32, y: i32, mut near: Vec<u32>) -> Cell4 {
     let none = v3(0.0, 0.0, 0.0)
     let count: f32 = 0.0
     let sun = none
@@ -299,6 +300,8 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: V
     let lamp: f32 = 0.0
     let depth: f32 = -1000000.0
     let ao: f32 = 0.0
+    let polish = MATTE
+    let glossy: f32 = 0.0
     let best = blank_px()
     let least: i32 = 1000
     for sy in 0..FINE {
@@ -308,10 +311,19 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: V
             count += 1.0
             let leaf = p.flags & LEAF != 0
             let turn = ((sx + sy * 2) % 4).to_u64()
-            let (warm, cool) = s.gather(rig, p.p, p.n, p.ao, turn, leaf)
+            let (warm, cool, direct) = s.gather(rig, p.p, p.n, p.ao, turn, leaf)
             let c = p.hue
             sun = sun.add(v3(c.x * warm.x, c.y * warm.y, c.z * warm.z))
             sky = sky.add(v3(c.x * cool.x, c.y * cool.y, c.z * cool.z))
+            if p.flags & SHINY != 0 {
+                let m = s.shine(rig.around, p, viewer, rig.sun.cam.toward, direct, luma(cool))
+                // Bare metal has almost no light of its own.
+                let less = 0.84 * m.metal
+                sun = sun.add(m.glint).sub(c.tint(warm).mul(less))
+                sky = sky.add(m.seen).sub(c.tint(cool).mul(less))
+                polish.edge = polish.edge.add(c.mul(m.metal * direct))
+                if m.gloss { polish.rough += m.rough; glossy += 1.0 }
+            }
             n = n.add(p.n)
             ao += p.ao
             depth = depth.max(p.depth)
@@ -330,12 +342,13 @@ fn Scene.develop_pixel(s: Scene, rig: Rig, f: Frame, x: i32, y: i32, mut near: V
             if away < least { least = away; best = p }
         }
     }
-    if count < (if s.is_line(best) { 4.5f32 } else { 7.5 }) { return Cell4 { px: blank_px(), sun: none, sky: none, lamp: 0.0 } }
+    if count < (if s.is_line(best) { 4.5f32 } else { 7.5 }) { return Cell4 { px: blank_px(), sun: none, sky: none, lamp: 0.0, polish: MATTE } }
     let k = 1.0 / count
     best.n = n.unit()
     best.depth = depth
     best.ao = ao * k
-    Cell4 { px: best, sun: sun.mul(k), sky: sky.mul(k), lamp: clampf(lamp * k * 0.25, 0.0, 1.0).sqrt() }
+    polish = Polish { rough: polish.rough / glossy.max(1.0), edge: polish.edge.mul(k), gloss: glossy * 2.0 >= count }
+    Cell4 { px: best, sun: sun.mul(k), sky: sky.mul(k), lamp: clampf(lamp * k * 0.25, 0.0, 1.0).sqrt(), polish }
 }
 
 fn Scene.is_line(s: Scene, p: Px) -> bool {

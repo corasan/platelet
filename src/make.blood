@@ -637,6 +637,21 @@ fn Make.num_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: f64) -
     match a.take(name) { .Some(v) => m.num(c, at, v) catch { e => fail Oops { file: e.file, line: e.line, msg: "$name: ${e.msg}" } }, .None => other }
 }
 
+/// A share from 0 to 1. Without the argument it is 0.
+fn Make.share_arg(m: Make, c: Code, at: u32, mut a: Args, name: str) -> f32 fails { Oops } {
+    let v = m.num_arg(c, at, mut a, name, 0.0)?
+    if v < 0.0 || v > 1.0 { fail oops(c, at, "$name goes from 0 to 1 and can't be ${m.show(c, .Num(v))}") }
+    v.to_f32()
+}
+
+fn Make.hue_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: V3) -> V3 fails { Oops } {
+    match a.take(name) {
+        .Some(.Color(hex)) => linear_of(hex),
+        .Some(v) => fail oops(c, at, "$name: this has to be a color like #8fa6c4 and not ${m.show(c, v)}"),
+        .None => other,
+    }
+}
+
 fn Make.vec_arg(m: Make, c: Code, at: u32, mut a: Args, name: str, other: V3) -> V3 fails { Oops } {
     match a.take(name) {
         .Some(.Num(x)) => v3(x.to_f32(), x.to_f32(), x.to_f32()),
@@ -800,7 +815,7 @@ fn Make.command(mut m: Make, c: Code, at: u32, frame: u32) fails { Oops } {
         _ => {
             if m.defs.lookup(n.sym) is .Some(d) { return m.call_def(c, at, d, frame)? }
             if m.style_command(c, at)? { return }
-            let known: Vec<str> = ["part", "layer", "loose", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "boulder", "sheet", "tiles", "grow", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats"]
+            let known: Vec<str> = ["part", "layer", "loose", "place", "mirror", "cut", "keep", "paint", "param", "pose", "require", "mark", "leaves", "fx", "key", "stamp", "box", "ball", "rod", "can", "cone", "ring", "prism", "beam", "tube", "lathe", "plate", "boulder", "sheet", "tiles", "grow", "lamp", "let", "out", "for", "if", "def", "style", "use", "views", "lean", "finish", "expect", "shadow", "floats", "around"]
             for i in 0..c.names.list.len() {
                 if m.defs.contains(i.to_u32()) { known.push(c.names.list[i].clone()) }
             }
@@ -982,12 +997,16 @@ fn Make.paint_command(mut m: Make, c: Code, at: u32) fails { Oops } {
     let stripe = m.num_arg(c, at, mut a, "stripe", 0.0)?
     let age = m.num_arg(c, at, mut a, "age", 0.6)?
     let vary = m.num_arg(c, at, mut a, "vary", 1.0)?
+    let metal = m.share_arg(c, at, mut a, "metal")?
+    let gloss = m.share_arg(c, at, mut a, "gloss")?
+    let brush = m.share_arg(c, at, mut a, "brush")?
+    let dent = m.share_arg(c, at, mut a, "dent")?
     let glow = m.flag_arg(c, at, mut a, "glow", glows)?
     let lit = m.flag_arg(c, at, mut a, "lit", true)?
-    a.done(c, "color also base span rough low high size seed wear moss stripe age vary glow lit")?
+    a.done(c, "color also base span rough low high size seed wear moss stripe age vary metal gloss brush dent glow lit")?
     m.scene.paints.push(Paint {
         look, also, base: base.to_f32(), span: span.to_f32(), rough: rough.to_f32(), low: low.to_f32(), high: high.to_f32(),
-        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, stripe: stripe.to_f32(), age: age.to_f32(), vary: vary.to_f32(), ..p
+        size: v3(size.x.max(0.001), size.y.max(0.001), size.z.max(0.001)), seed: seed.to_u32(), wear: wear.to_f32(), moss: moss.to_f32(), glow, lit, stripe: stripe.to_f32(), age: age.to_f32(), vary: vary.to_f32(), metal, gloss, brush, dent, ..p
     })
     m.paint_ids.insert(first.sym, (m.scene.paints.len() - 1).to_u32())
 }
@@ -1065,6 +1084,25 @@ fn Make.style_command(mut m: Make, c: Code, at: u32) -> bool fails { Oops } {
                 "relight" => Finish.Relight,
                 _ => fail oops(c, at, "there is no finish '$name'. Choose from: soft inked relight"),
             }
+        }
+        "around" => {
+            if n.kids.len() < 2 { fail oops(c, at, "write it like: around space, or: around day above=#5f86c0 glide=.02") }
+            if m.title(c, at)? is .Some(name) {
+                let .Some(known) = around_named(name) else { fail oops(c, at, "there is nothing called '$name' to be around${near_word(name, AROUND.split(" "))}. Choose from: $AROUND") }
+                m.scene.style.around = known
+            }
+            let a = m.args(c, at)?
+            let was = m.scene.style.around
+            m.scene.style.around = Around {
+                above: m.hue_arg(c, at, mut a, "above", was.above)?,
+                band: m.hue_arg(c, at, mut a, "band", was.band)?,
+                below: m.hue_arg(c, at, mut a, "below", was.below)?,
+                horizon: m.hue_arg(c, at, mut a, "horizon", was.horizon)?,
+                bright: m.num_arg(c, at, mut a, "bright", was.bright.to_f64())?.to_f32(),
+                glide: m.num_arg(c, at, mut a, "glide", was.glide.to_f64())?.to_f32(),
+                ..was
+            }
+            a.done(c, "above band below horizon bright glide")?
         }
         "ramp" => {
             let .Some(name) = m.title(c, at)? else { fail oops(c, at, "write it like: ramp stone #1b1f30 #565569 #e2d5ab") }

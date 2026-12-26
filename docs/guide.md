@@ -76,6 +76,28 @@ dirt rock bark, and with their own light: glow crystal burning. `stained` is gla
 `age` how much weather it shows (0 is new: no lichen, rain streaks or worn edges), `stripe=.28` stripes with `also`,
 `vary` how much single stones, shingles and boards differ in color (1; 0 is all alike),
 `also` a second ramp (moss, joints, or without `moss=` one stone or shingle in six), `wear` and `moss` from 0 to 1, `size` one plank or stone.
+Bare metal and glass show what is around them, in styles with `finish relight` (`sunlit`). All four go from 0 to 1, and
+without them nothing shines:
+| paint | arguments |
+|---|---|
+| bare metal, glass | `metal=` 0 a coat of paint, 1 bare metal, `gloss=` 0 matte, 1 a mirror, `brush=` fine level lines, `dent=` how uneven the sheet is |
+
+`around day`, `around space` or `around hall` says what they mirror. Change it with `above= band= below= horizon=` (colors),
+`bright=1.5` (the band) and `glide=.03` (how much the light moves along a long wall).
+```platelet
+style sunlit
+around space
+floats
+paint hull = plain color=steel base=4.4 rough=.1 metal=1 gloss=.7 brush=.4 dent=.9
+paint chrome = plain color=steel base=5 rough=0 metal=1 gloss=.85
+paint dome = glass color=window base=.5 size=9 gloss=.9
+for i in 0..4 { part plate_ { box at=(0, i * 1.24 - 1.8, 1) size=(.2, 1.2, 1.9) turn=(0, rand(i) * 4 - 2, rand(i, 2) * 4 - 2) paint=hull } }
+part tank { can on=(-1.3, 0, 0) r=.7 h=2.6 round=.2 paint=chrome }
+part eye { ball at=(-1.3, 0, 2.6) r=.5 paint=dome }
+```
+Metal mirrors in its own color, so give it a light one. Let every plate lean by about 2 degrees, or all of them mirror the
+same place. Worn metal has a `gloss` of .5 to .7, with one or two polished things beside it. See `examples/hull.platelet`.
+
 A style with a palette never shows another color. `#a04030` works as a color and becomes a ramp.
 
 ## Detail

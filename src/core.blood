@@ -20,6 +20,9 @@ pub fn V3.sub(a: V3, b: V3) -> V3 { V3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.
 @inline
 pub fn V3.mul(a: V3, k: f32) -> V3 { V3 { x: a.x * k, y: a.y * k, z: a.z * k } }
 @inline
+/// Each part by itself, as when light falls on a color.
+pub fn V3.tint(a: V3, b: V3) -> V3 { V3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+@inline
 pub fn V3.dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
 @inline
 pub fn V3.len(a: V3) -> f32 { a.dot(a).sqrt() }
@@ -146,6 +149,36 @@ pub fn noise(p: V3, freq: f32, seed: u32) -> f32 {
     let v11 = mixf(corner(x, y + 1, z + 1, s), corner(x + 1, y + 1, z + 1, s), a)
     mixf(mixf(v00, v10, b), mixf(v01, v11, b), c)
 }
+
+/// Two smooth noises that have nothing to do with each other, for little more than the price of one.
+pub fn noise_two(p: V3, freq: f32, seed: u32) -> (f32, f32) {
+    let q = p.mul(freq)
+    let (fx, fy, fz) = (q.x.floor(), q.y.floor(), q.z.floor())
+    let (a, b, c) = (ease(q.x - fx), ease(q.y - fy), ease(q.z - fz))
+    let (x, y, z) = (low32(fx.to_i64()), low32(fy.to_i64()), low32(fz.to_i64()))
+    let s = stir(2166136261, seed)
+    let one: f32 = 0.0
+    let two: f32 = 0.0
+    for i in 0..2u32 {
+        let hx = stir(s, next(x, i))
+        let kx = if i == 0 { 1.0 - a } else { a }
+        for j in 0..2u32 {
+            let hy = stir(hx, next(y, j))
+            let ky = kx * (if j == 0 { 1.0 - b } else { b })
+            for k in 0..2u32 {
+                let h = stir(hy, next(z, k))
+                let kz = ky * (if k == 0 { 1.0 - c } else { c })
+                one += kz * (h & 4095).to_f32()
+                two += kz * (h >> 12 & 4095).to_f32()
+            }
+        }
+    }
+    (one / 4095.0, two / 4095.0)
+}
+
+@inline
+@overflow(wrap)
+priv fn next(a: u32, by: u32) -> u32 { a + by }
 
 @inline
 priv fn ease(f: f32) -> f32 { f * f * (3.0 - 2.0 * f) }

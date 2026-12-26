@@ -1,0 +1,146 @@
+/// What bare metal and glass show: not a color of their own, but what is around them. Nothing is traced.
+/// What is around is a smooth function of the direction, so a blurred mirror costs as much as a clear one.
+namespace platelet
+
+/// What a mirror sees in every direction.
+@derive(Copy)
+pub struct Around {
+    above: V3,
+    band: V3,
+    below: V3,
+    /// The dark line between above and below.
+    horizon: V3,
+    /// How strong the band is, compared to its color.
+    bright: f32,
+    /// The heights where the band begins, is strongest and ends. 1 is straight up.
+    low: f32,
+    peak: f32,
+    high: f32,
+    /// How much it differs from side to side, from 0 to 1.
+    broken: f32,
+    /// How far what is mirrored moves along with the place on the asset. Without it all plates that
+    /// face the same way would have the same tone.
+    glide: f32 = 0.016,
+}
+
+const AROUND: str = "day space hall"
+/// A blue sky, bright haze over the land, and ground that sends some light back.
+pub const DAY: Around = Around { above: V3 { x: 0.30, y: 0.42, z: 0.60 }, band: V3 { x: 1.0, y: 0.95, z: 0.84 }, below: V3 { x: 0.26, y: 0.22, z: 0.15 }, horizon: V3 { x: 0.035, y: 0.040, z: 0.030 }, bright: 1.0, low: 0.02, peak: 0.26, high: 0.85, broken: 0.55 }
+
+pub fn around_named(name: str) -> Option<Around> {
+    match name {
+        "day" => .Some(DAY),
+        // Black, a warm white band where the sun is, and the glow of a planet from below.
+        "space" => .Some(Around { above: v3(0.012, 0.013, 0.017), band: v3(1.0, 0.96, 0.89), below: v3(0.28, 0.34, 0.42), horizon: v3(0.006, 0.007, 0.009), bright: 1.7, low: 0.05, peak: 0.40, high: 0.90, broken: 0.75 }),
+        // A dark ceiling, windows and lamps along the walls, and a floor of wood.
+        "hall" => .Some(Around { above: v3(0.045, 0.038, 0.030), band: v3(1.0, 0.80, 0.52), below: v3(0.15, 0.10, 0.06), horizon: v3(0.012, 0.009, 0.007), bright: 1.3, low: 0.10, peak: 0.45, high: 0.80, broken: 0.95 }),
+        _ => .None,
+    }
+}
+
+/// From 0 to 1 without a corner at either end. A blur makes the way longer, but leaves its middle where it is.
+@inline
+fn swell(x: f32, low: f32, high: f32, soft: f32) -> f32 {
+    let half = (high - low) * 0.5
+    let far = (half * half + soft).sqrt()
+    let t = clampf((x - (low + high) * 0.5) / far * 0.5 + 0.5, 0.0, 1.0)
+    t * t * (3.0 - 2.0 * t)
+}
+
+/// What lies in a direction. `blur` is how far a rough surface spreads its look. The numbers that go with it were
+/// fitted to the average of 600 directions, and come closer to it than an average of nine does on rough metal.
+fn Around.seen(a: Around, to: V3, blur: f32) -> V3 {
+    let soft = 1.6 * blur * blur
+    let up = swell(to.z, -0.04, 0.10, soft)
+    let down = swell(0.0 - to.z, 0.06, 0.75, soft)
+    let band = swell(to.z, a.low, a.peak, soft) * (1.0 - swell(to.z, a.peak, a.high, soft))
+    // Three waves and eight around the horizon, so that a small turn already shows something else.
+    // A rough surface sees several of them at once, which evens them out.
+    let flat = (to.x * to.x + to.y * to.y).sqrt().max(0.001)
+    let x = (to.x * 0.94 + to.y * 0.34) / flat
+    let y = (to.y * 0.94 - to.x * 0.34) / flat
+    let four = 8.0 * x * x * (x * x - 1.0) + 1.0
+    let wide = blur / flat
+    let wave = 0.72 * y * (3.0 - 4.0 * y * y) / (1.0 + 4.0 * wide * wide) + 0.28 * (2.0 * four * four - 1.0) / (1.0 + 16.0 * wide * wide)
+    let part = 1.0 - a.broken * (0.5 - 0.5 * wave)
+    a.horizon.mul((1.0 - up - down).max(0.0)).add(a.above.mul(up)).add(a.below.mul(down * part)).add(a.band.mul(band * part * a.bright))
+}
+
+/// The same as light of the sky, which is blue by day. So the colors of `around` are the ones that you see.
+fn Around.by_day(a: Around) -> Around {
+    let k = v3(1.0 / SKY_DAY.x, 1.0 / SKY_DAY.y, 1.0 / SKY_DAY.z)
+    Around { above: a.above.tint(k), band: a.band.tint(k), below: a.below.tint(k), horizon: a.horizon.tint(k), ..a }
+}
+
+/// What the finish and the export need to know about a pixel that mirrors.
+@derive(Copy)
+pub struct Polish {
+    rough: f32,
+    /// The light that an edge would catch here.
+    edge: V3,
+    /// Most of the pixel has a paint with `gloss`, so `rough` is what a game should use.
+    gloss: bool,
+}
+
+const MATTE: Polish = Polish { rough: 0.0, edge: V3 { x: 0.0, y: 0.0, z: 0.0 }, gloss: false }
+
+@inline
+fn Paint.mirrors(c: Paint) -> bool { c.metal > 0.0 || c.gloss > 0.0 }
+
+/// Sheet metal is never flat, and it was brushed or rolled. Both are tied to the shape, so they turn with it.
+fn Prim.uneven(p: Prim, c: Paint, q: V3, n: V3, seed: u32) -> V3 {
+    if c.dent <= 0.0 && c.brush <= 0.0 { return n }
+    let m = p.spot.unturn(n)
+    let top = m.z.abs() > 0.8 && p.form != .Ball
+    let level = if top { v3(1.0, 0.0, 0.0) } else { v3(0.0 - m.y, m.x, 0.0).unit() }
+    let a: f32 = 0.0
+    let b: f32 = 0.0
+    if c.dent > 0.0 {
+        let (large, wide) = noise_two(q, 1.1, stir(seed, 81))
+        let (small, high) = noise_two(q, 3.0, stir(seed, 82))
+        a = ((large - 0.5) * 0.38 + (small - 0.5) * 0.15) * c.dent
+        b = ((wide - 0.5) * 0.38 + (high - 0.5) * 0.15) * c.dent
+    }
+    if c.brush > 0.0 {
+        // Long along the level, and thin across it.
+        let far = if top { v3(q.x * 1.3, q.y * 11.0, q.z * 1.3) } else { v3(q.x * 1.3, q.y * 1.3, q.z * 11.0) }
+        b += ((noise(far, 1.0, stir(seed, 85)) - 0.5) * 0.16 + (noise(far, 2.2, stir(seed, 86)) - 0.5) * 0.12) * c.brush
+    }
+    n.add(p.spot.turn(level.mul(a).add(m.cross(level).mul(b)))).unit()
+}
+
+/// What one sample sends back like a mirror: of the sun, and of what is around.
+@derive(Copy)
+struct Shine { metal: f32, rough: f32, gloss: bool, glint: V3, seen: V3 }
+
+/// Brighter than this a glint only makes its neighbors white.
+const GLINT_MOST: f32 = 5.0
+
+/// `direct` is how much of the sun reaches the sample, `sky` how much of the sky does.
+fn Scene.shine(s: Scene, around: Around, p: Px, viewer: V3, sun: V3, direct: f32, sky: f32) -> Shine {
+    let b = s.solids[p.solid.to_u64()]
+    let prim = s.prims[s.owner(b, p.p)]
+    let c = s.paints[prim.paint.to_u64()]
+    let q = prim.spot.take(p.p).mul(prim.spot.s)
+    let seed = stir(b.seed, c.seed)
+    let n = prim.uneven(c, q, p.n, seed)
+    // Hands and weather leave smudges.
+    let rough = clampf((1.0 - c.gloss) * (0.75 + 0.5 * noise(q, 2.1, stir(seed, 87))), 0.02, 1.0)
+    let facing = n.dot(viewer)
+    let back = n.mul(2.0 * facing).sub(viewer).add(p.p.mul(around.glide)).unit()
+    // Metal colors what it mirrors. Everything else has a clear skin that mirrors most at a flat angle.
+    let slant = 1.0 - clampf(facing, 0.0, 1.0)
+    let skin = (0.04 + 0.96 * slant * slant * slant * slant * slant) * (1.0 - rough) * (1.0 - c.metal)
+    let color = p.hue.mul(c.metal).add(v3(skin, skin, skin))
+    let glint: f32 = 0.0
+    if direct > 0.0 {
+        let a = rough * rough + 0.01
+        let k = n.dot(viewer.add(sun).unit()).max(0.0)
+        let d = k * k * (a * a - 1.0) + 1.0
+        glint = (a * a / (12.566 * d * d)).min(GLINT_MOST) * direct
+    }
+    // A free wall sees only half of the sky. That alone doesn't make it a hollow.
+    let open = (sky / (0.54 + 0.46 * p.n.z)).min(1.0)
+    let seen = around.seen(back, rough * rough * 0.7).mul(open * open.sqrt().sqrt())
+    Shine { metal: c.metal, rough, gloss: c.gloss > 0.0, glint: color.mul(glint), seen: color.tint(seen) }
+}

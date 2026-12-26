@@ -566,7 +566,7 @@ fn Done.relight_folder(d: Done, name: str, out: str) -> str needs { std.sys.Fs }
                 let code = clampf((p.depth - far) / (near - far) * 65535.0, 0.0, 65535.0).to_u32()
                 let snow = byte(((p.n.z - 0.35) / 0.4).max(0.0).min(1.0) * 255.0)
                 gauge.push(solid_ | (code >> 8) << 16 | (code & 255) << 8 | snow)
-                form.push(solid_ | byte(p.n.dot(cam.right) * 127.5 + 127.5) << 16 | byte(p.n.dot(cam.up) * 127.5 + 127.5) << 8 | d.scene.gloss(p))
+                form.push(solid_ | byte(p.n.dot(cam.right) * 127.5 + 127.5) << 16 | byte(p.n.dot(cam.up) * 127.5 + 127.5) << 8 | d.scene.gloss(p, s.polish[(fy * s.frame.w.to_i32() + fx).to_u64()]))
             } else {
                 sun.push(0)
                 sky.push(0)
@@ -631,8 +631,9 @@ fn Floor.at(f: Floor, x: i32, y: i32) -> (f32, f32) {
 }
 
 /// How rough a surface is, from 0 to 255. Games use it for the shine of glass, of metal and of wet stone.
-fn Scene.gloss(s: Scene, p: Px) -> u32 {
+fn Scene.gloss(s: Scene, p: Px, polish: Polish) -> u32 {
     if p.solid == NONE { return 235 }
+    if polish.gloss { return byte(polish.rough * 255.0) }
     match s.paints[s.prims[s.solids[p.solid.to_u64()].first.to_u64()].paint.to_u64()].look {
         .Glass | .Stained | .Crystal => 70,
         .Metal | .Mail => 110,

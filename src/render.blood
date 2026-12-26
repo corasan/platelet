@@ -27,6 +27,8 @@ pub const LEAF: u32 = 16
 pub const SPARK: u32 = 32
 /// Window glass, which shines at night in games that light their sprites themselves.
 pub const PANE: u32 = 64
+/// Metal or glass that mirrors what is around it.
+pub const SHINY: u32 = 128
 
 pub struct Frame {
     w: u32,
@@ -529,6 +531,7 @@ pub fn Scene.shade(s: Scene, mut f: Frame, cam: Camera, layer: u32) {
         f.px[i].ramp = got.ramp
         f.px[i].hue = got.hue
         if got.glow { f.px[i].flags |= GLOW }
+        if photo && s.paints[prim.paint.to_u64()].mirrors() { f.px[i].flags |= SHINY }
         if s.paints[prim.paint.to_u64()].look == .Glass || s.paints[prim.paint.to_u64()].look == .Stained { f.px[i].flags |= PANE }
     }
 }
