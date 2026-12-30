@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  BLOOD_VERSION: 0.0.22
+  BLOOD_VERSION: 0.0.28
   # Any 64-bit processor. The default needs one from 2013 or later, and is less than a tenth faster.
   BLOOD_CPU: generic
   TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}

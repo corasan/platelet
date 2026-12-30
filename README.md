@@ -134,17 +134,17 @@ the names and places of things. So a picture can be compared with the last one, 
 
 ## Build it yourself
 
-You need clang and [Blood](https://blood-lang.org) 0.0.22:
+You need clang and [Blood](https://blood-lang.org) 0.0.28:
 
 ```
-curl -fsSL https://blood-lang.org/install.sh -o install-blood.sh && sh install-blood.sh --version 0.0.22
+curl -fsSL https://blood-lang.org/install.sh -o install-blood.sh && sh install-blood.sh --version 0.0.28
 ./tools/build.sh                     writes build/platelet
 blood test
 ./build/platelet check examples/*.platelet
 ```
 
 On Windows, install the C++ Build Tools of Visual Studio and LLVM, install Blood with its
-[PowerShell script](https://blood-lang.org/install.ps1) and `-Version 0.0.22`, and run the rest in Git Bash.
+[PowerShell script](https://blood-lang.org/install.ps1) and `-Version 0.0.28`, and run the rest in Git Bash.
 
 GitHub builds and tests every push. For a release, raise the version in `package.blood`, run `tools/build.sh`, and make a
 [release](https://github.com/corasan/platelet/releases/new) with that version as the tag, such as `v0.1.0`. GitHub then adds the

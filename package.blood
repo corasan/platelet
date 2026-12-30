@@ -3,6 +3,6 @@ Package {
     version: "0.3.1"
     entry: "platelet.main"
     src: "src"
-    toolchain: "0.0.22"
+    toolchain: "0.0.28"
     deps: [Dep { name: "image", source: .Blood }]
 }
