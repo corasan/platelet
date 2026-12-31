@@ -1,6 +1,6 @@
 Package {
     name: "platelet"
-    version: "0.3.1"
+    version: "0.3.2"
     entry: "platelet.main"
     src: "src"
     toolchain: "0.0.28"
